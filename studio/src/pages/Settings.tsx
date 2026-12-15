@@ -13,16 +13,17 @@ import { DOCS, ENGINE_URL, LICENCE, PRODUCT_NAME, STUDIO_VERSION } from '../conf
 import { DAWNLIGHT_URL } from '../lib/brand';
 import { bytes, shortGpu, vram } from '../lib/format';
 import { inTauri, openExternal, reveal } from '../lib/tauri';
+import { isMac, MOD_KEY, OS_NAME, TRAY } from '../lib/platform';
 import { checkForUpdate, restartBlocker, restartToUpdate, setSignIn, setUpdates, trayLines, useBg } from '../lib/background';
 
 type SectionId = 'general' | 'appearance' | 'motion' | 'storage' | 'engine' | 'background' | 'agents' | 'about';
 
 const SECTIONS: { id: SectionId; label: string; icon: IconName; blurb: string; docs?: string }[] = [
-  { id: 'appearance', label: 'Appearance', icon: 'image', blurb: 'Two rooms. Ink for working at night, paper for the daylight. Or let Windows decide.' },
+  { id: 'appearance', label: 'Appearance', icon: 'image', blurb: `Two rooms. Ink for working at night, paper for the daylight. Or let ${OS_NAME} decide.` },
   { id: 'motion', label: 'Motion', icon: 'vary', blurb: 'The grain, the safelight and the print rising out of the developer. All of it can stand still.' },
   { id: 'storage', label: 'Storage', icon: 'folder', blurb: 'Everything Dawnroom keeps on this drive, and how to get space back.', docs: DOCS.storage },
   { id: 'engine', label: 'Engine and GPU', icon: 'models', blurb: 'The engine that runs the models here, and the card it runs them on.', docs: DOCS.offload },
-  { id: 'background', label: 'Tray and updates', icon: 'tray', blurb: `${PRODUCT_NAME} can keep running in the tray, start when you sign in, and update itself.`, docs: DOCS.tray },
+  { id: 'background', label: isMac ? 'Menu bar and updates' : 'Tray and updates', icon: 'tray', blurb: `${PRODUCT_NAME} can keep running in the ${TRAY}, start when you sign in, and update itself.`, docs: DOCS.tray },
   { id: 'general', label: 'Keys and folders', icon: 'settings', blurb: 'Where your work lives, and the keys that save a click.' },
   { id: 'agents', label: 'Connect an agent', icon: 'open', blurb: `Let Claude Code or Codex make and edit images through ${PRODUCT_NAME}. Everything still runs on this machine.`, docs: DOCS.agents },
   { id: 'about', label: 'About', icon: 'circle', blurb: 'Open source, local by default, no credits.' },
@@ -168,7 +169,7 @@ function Appearance() {
   const options: { id: Theme; label: string; line: string }[] = [
     { id: 'dark', label: 'Ink', line: 'The darkroom. The print is the brightest thing on screen.' },
     { id: 'light', label: 'Paper', line: 'The daylight room. Prints rise out of white, like in the tray.' },
-    { id: 'system', label: 'System', line: `Follows Windows, now ${osDark ? 'ink' : 'paper'}.` },
+    { id: 'system', label: 'System', line: `Follows ${OS_NAME}, now ${osDark ? 'ink' : 'paper'}.` },
   ];
   return (
     <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-5">
@@ -233,7 +234,7 @@ function Motion() {
   const print = useLatestPrint();
   const p = useDevelopLoop(!still);
   const options = [
-    { id: 'system' as const, label: 'Moving', line: reducedOs ? 'Windows asks for less animation, so this stays still.' : 'Follows your Windows animation setting.' },
+    { id: 'system' as const, label: 'Moving', line: reducedOs ? `${OS_NAME} asks for less animation, so this stays still.` : `Follows your ${OS_NAME} animation setting.` },
     { id: 'reduced' as const, label: 'Still', line: 'Plain previews, no grain or glow. Nothing moves.' },
   ];
   return (
@@ -387,8 +388,8 @@ const Key = ({ children, wide }: { children: ReactNode; wide?: boolean }) => (
 function General() {
   const info = useApp((s) => s.info);
   const keys: { keys: ReactNode; what: string; where: string }[] = [
-    { keys: (<><Key wide>Ctrl</Key><span className="text-muted">+</span><Key wide>Enter</Key></>), what: 'Develop', where: 'In the prompt box' },
-    { keys: (<><Key wide>Ctrl</Key><span className="text-muted">+</span><Key>V</Key></>), what: 'Attach an image to edit', where: 'In the prompt box, or drop it anywhere on Create' },
+    { keys: (<><Key wide>{MOD_KEY}</Key><span className="text-muted">+</span><Key wide>Enter</Key></>), what: 'Develop', where: 'In the prompt box' },
+    { keys: (<><Key wide>{MOD_KEY}</Key><span className="text-muted">+</span><Key>V</Key></>), what: 'Attach an image to edit', where: 'In the prompt box, or drop it anywhere on Create' },
     { keys: (<><Key>←</Key><Key>→</Key></>), what: 'Walk through your prints', where: 'Library and the viewer' },
     { keys: <Key>F</Key>, what: 'Favourite', where: 'In the viewer' },
     { keys: <Key>I</Key>, what: 'Show the recipe', where: 'In the viewer' },
@@ -483,9 +484,9 @@ function Background() {
   const menu = [...lines.downloads, ...(lines.gpu ? [lines.gpu] : [])];
   return (
     <>
-      {/* The taskbar corner with the tray menu open, showing what it shows right now. */}
-      <div className="relative flex h-[232px] items-end overflow-hidden rounded-[16px] border border-line bg-surface" aria-hidden="true">
-        <div className="absolute right-[64px] bottom-[52px] flex w-[260px] flex-col rounded-[8px] border border-line-strong bg-raised py-1.5 text-[12.5px] shadow-[0_12px_32px_rgb(0_0_0/0.25)]">
+      {/* The taskbar corner (the Mac's menu bar) with the tray menu open, showing what it shows right now. */}
+      <div className={cx('relative flex h-[232px] overflow-hidden rounded-[16px] border border-line bg-surface', isMac ? 'items-start' : 'items-end')} aria-hidden="true">
+        <div className={cx('absolute right-[64px] flex w-[260px] flex-col rounded-[8px] border border-line-strong bg-raised py-1.5 text-[12.5px] shadow-[0_12px_32px_rgb(0_0_0/0.25)]', isMac ? 'top-[34px]' : 'bottom-[52px]')}>
           <span className="px-3 py-1.5 text-text">Open {PRODUCT_NAME}</span>
           {menu.length > 0 && <span className="my-1 h-px bg-line" />}
           {menu.map((l) => (
@@ -496,19 +497,19 @@ function Background() {
           <span className="my-1 h-px bg-line" />
           <span className="px-3 py-1.5 text-text">Quit {PRODUCT_NAME}</span>
         </div>
-        <div className="flex h-11 w-full items-center justify-end gap-4 border-t border-line bg-bg px-5">
+        <div className={cx('flex w-full items-center justify-end gap-4 border-line bg-bg px-5', isMac ? 'h-7 border-b' : 'h-11 border-t')}>
           <span className="flex size-7 items-center justify-center rounded-[6px] bg-raised">
             <Mark size={16} />
           </span>
           <span className="font-mono text-[11px] text-muted">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
         </div>
       </div>
-      <p className="m-0 -mt-4 text-[12.5px] leading-snug text-muted">Closing the window keeps {PRODUCT_NAME} in the tray, so downloads and agents carry on. Quit from its menu stops the engine and frees the GPU.</p>
+      <p className="m-0 -mt-4 text-[12.5px] leading-snug text-muted">Closing the window keeps {PRODUCT_NAME} in the {TRAY}, so downloads and agents carry on. Quit from its menu stops the engine and frees the GPU.</p>
 
       <div className="flex flex-col gap-6 border-t border-line pt-6">
         <Switch
           label="Start when you sign in"
-          line={inTauri ? `${PRODUCT_NAME} opens in the tray, not as a window, so agents can reach it right away.` : 'Only in the desktop app.'}
+          line={inTauri ? `${PRODUCT_NAME} opens in the ${TRAY}, not as a window, so agents can reach it right away.` : 'Only in the desktop app.'}
           on={!!b.signIn}
           disabled={b.signIn === null}
           onChange={(on) => void setSignIn(on)}

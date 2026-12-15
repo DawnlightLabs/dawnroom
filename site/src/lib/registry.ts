@@ -224,8 +224,8 @@ export interface Runtime {
   id: string;
   runtime: string;
   build: string;
-  os: 'windows' | 'linux';
-  gpu: 'cuda' | 'vulkan';
+  os: 'windows' | 'linux' | 'macos';
+  gpu: 'cuda' | 'vulkan' | 'metal';
   experimental: boolean;
   files: { name: string; url: string; size: number; sha256: string; unpacked_size: number }[];
   /** Download size and size once unpacked (the zips are deleted after unpacking). */

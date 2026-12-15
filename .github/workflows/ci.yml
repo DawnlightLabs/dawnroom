@@ -19,7 +19,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-22.04]
+        # macos-latest is Apple silicon, the only Mac Dawnroom ships for.
+        os: [windows-latest, ubuntu-22.04, macos-latest]
     defaults:
       run:
         working-directory: engine

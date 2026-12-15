@@ -1,5 +1,5 @@
 //! `dawnroom update`: for installs Studio doesn't update, which is the CLI-only install
-//! (`install.ps1 --cli`, `install.sh --cli`) and the Linux tarball install. It follows the install
+//! (`install.ps1 --cli`, `install.sh --cli`) and the Linux and Mac tarball installs. It follows the install
 //! scripts exactly: the latest release from GitHub (`DAWNROOM_RELEASES` to test against another),
 //! every file checked against the release's SHA256SUMS before anything on disk changes, then the
 //! engine stopped and `dawnroom` + `registry/` swapped beside the running exe. The data folder is
@@ -41,7 +41,7 @@ pub(crate) fn sum_for(sums: &str, name: &str) -> Option<String> {
 pub(crate) enum Layout {
     /// `dawnroom` + `registry/` in a folder of their own: this command updates it.
     Cli,
-    /// The Windows installer (Studio beside the engine): Studio updates both.
+    /// The Windows installer or the Mac app (Studio beside the engine): Studio updates both.
     Studio,
     /// A system package (.deb): the package manager or Studio updates it.
     Package,
@@ -66,7 +66,13 @@ pub(crate) fn layout(exe: &Path) -> Layout {
 }
 
 fn archive_name(version: &str) -> String {
-    if cfg!(windows) { format!("dawnroom-{version}-windows-x64.zip") } else { format!("dawnroom-{version}-linux-x64.tar.gz") }
+    if cfg!(windows) {
+        format!("dawnroom-{version}-windows-x64.zip")
+    } else if cfg!(target_os = "macos") {
+        format!("dawnroom-{version}-macos-arm64.tar.gz")
+    } else {
+        format!("dawnroom-{version}-linux-x64.tar.gz")
+    }
 }
 
 fn fail(code: &str, why: impl std::fmt::Display) -> Fail {
@@ -187,7 +193,7 @@ fn unpack(bytes: &[u8], name: &str, to: &Path) -> Result<(), String> {
         let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
         z.extract(to).map_err(|e| e.to_string())
     } else {
-        // Linux always has tar; the archive is written to the folder first.
+        // Linux and macOS always have tar; the archive is written to the folder first.
         let tgz = to.join(".archive.tar.gz");
         std::fs::write(&tgz, bytes).map_err(|e| e.to_string())?;
         let ok = std::process::Command::new("tar").arg("-xzf").arg(&tgz).arg("-C").arg(to).status().map_err(|e| e.to_string())?.success();

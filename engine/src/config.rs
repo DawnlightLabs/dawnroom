@@ -94,8 +94,9 @@ impl Config {
 }
 
 /// The model and runtime manifests. Debug builds read the repo's `registry/`. An installed engine
-/// reads the copy the installer put next to it: `registry/` beside the exe (Windows), or
-/// `../lib/Dawnroom/registry` (Linux .deb and AppImage, where Tauri puts resources). The repo path
+/// reads the copy the installer put next to it: `registry/` beside the exe (Windows, CLI installs),
+/// `../lib/Dawnroom/registry` (Linux .deb and AppImage, where Tauri puts resources) or
+/// `../Resources/registry` (the Mac app, `Dawnroom.app/Contents/MacOS/dawnroom`). The repo path
 /// stays the last resort, for a release build run from `target/`.
 fn default_registry_dir(repo: &Path) -> PathBuf {
     if cfg!(debug_assertions) {
@@ -104,27 +105,30 @@ fn default_registry_dir(repo: &Path) -> PathBuf {
     let exe_dir = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
     exe_dir
         .into_iter()
-        .flat_map(|d| [d.join("registry"), d.join("..").join("lib").join(PRODUCT_NAME).join("registry")])
+        .flat_map(|d| [d.join("registry"), d.join("..").join("lib").join(PRODUCT_NAME).join("registry"), d.join("..").join("Resources").join("registry")])
         .find(|d| d.join("runtimes").is_dir())
         .unwrap_or_else(|| repo.join("registry"))
 }
 
 /// Where the data folder lives when nobody moved it. Debug builds keep everything in the repo
-/// (`.data/`, gitignored); a release build uses the per-user data folder.
+/// (`.data/`, gitignored); a release build uses the per-user data folder: `%LOCALAPPDATA%\Dawnroom`,
+/// `~/Library/Application Support/Dawnroom` on a Mac, `~/.local/share/dawnroom` on Linux.
 pub fn default_data_dir() -> PathBuf {
     if cfg!(debug_assertions) {
         return Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join(".data");
     }
     let base = if cfg!(windows) {
         std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library").join("Application Support"))
     } else {
         std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local").join("share")))
     };
-    base.unwrap_or_else(std::env::temp_dir).join(if cfg!(windows) { PRODUCT_NAME } else { "dawnroom" })
+    base.unwrap_or_else(std::env::temp_dir).join(if cfg!(any(windows, target_os = "macos")) { PRODUCT_NAME } else { "dawnroom" })
 }
 
 /// The engine's own per-user config file: `%APPDATA%\Dawnroom\config.toml` on Windows,
-/// `~/.config/dawnroom/config.toml` on Linux. `DAWNROOM_CONFIG` replaces the path (tests use it so
+/// `~/.config/dawnroom/config.toml` on Linux and macOS (outside the data folder, which can move). `DAWNROOM_CONFIG` replaces the path (tests use it so
 /// the real file is never touched).
 pub fn user_config_path() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("DAWNROOM_CONFIG").filter(|v| !v.is_empty()) {

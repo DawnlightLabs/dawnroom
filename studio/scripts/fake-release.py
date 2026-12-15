@@ -16,7 +16,7 @@ root, version, port, files = pathlib.Path(sys.argv[1]), sys.argv[2], int(sys.arg
 tls = os.environ.get("FAKE_TLS_CERT") and os.environ.get("FAKE_TLS_KEY")
 scheme = "https" if tls else "http"
 # The updater's platform keys, by installer type.
-PLATFORMS = {"-setup.exe": "windows-x86_64", ".AppImage": "linux-x86_64", ".deb": "linux-x86_64-deb"}
+PLATFORMS = {"-setup.exe": "windows-x86_64", ".AppImage": "linux-x86_64", ".deb": "linux-x86_64-deb", ".app.tar.gz": "darwin-aarch64"}
 
 for kind in ("good", "bad"):
     d = root / kind

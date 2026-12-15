@@ -31,7 +31,14 @@ BUILDS = [
      [f"sd-master-{SHORT}-bin-win-cuda12-x64.zip", "cudart-sd-bin-win-cu12-x64.zip"], "572.61"),
     ("windows-vulkan", "windows", "vulkan", True, [f"sd-master-{SHORT}-bin-win-vulkan-x64.zip"], None),
     ("linux-vulkan", "linux", "vulkan", True, [f"sd-master-{SHORT}-bin-Linux-Ubuntu-26.04-x86_64-vulkan.zip"], None),
+    # Upstream builds it on macos-latest with ggml's defaults, which turn Metal on for Apple; the binaries
+    # are universal (arm64 + x86_64), but Dawnroom ships for Apple silicon only.
+    ("macos-metal", "macos", "metal", True, [f"sd-master-{SHORT}-bin-Darwin-macOS-26.7.2-arm64.zip"], None),
 ]
+
+# The macOS zip is built with the macOS 26.5 SDK and no deployment target, so its binaries refuse older
+# systems (`vtool -show-build sd-server`: minos 26.0 on both slices; checked 2026-12-15).
+MIN_MACOS = "26.0"
 
 
 class RangeFile(io.RawIOBase):
@@ -119,6 +126,8 @@ def main():
         if os_ == "linux":
             # The Linux zips are built on Ubuntu 26.04 (glibc 2.43; checked with objdump on sd-cli).
             lines += ['min_glibc = "2.43"']
+        if os_ == "macos":
+            lines += [f'min_macos = "{MIN_MACOS}"']
         if min_driver:
             lines += [f'min_driver = "{min_driver}"', f'min_driver_source = "{CUDA_DRIVER_SOURCE}"']
         for name, url, size, sha, unpacked in files:

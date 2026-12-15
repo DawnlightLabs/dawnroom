@@ -565,7 +565,7 @@ impl Models {
 
     async fn pull_model(&self, m: &Manifest, p: &Pull) -> Result<(), BackendError> {
         let t0 = Instant::now();
-        self.runtimes.check_glibc()?;
+        self.runtimes.check_os()?;
         crate::disk::check(&self.dir, self.needed_bytes(m), &m.name)?;
         // The runtime first: it's small next to the weights, and a model is useless without it.
         let rt_count = if self.runtimes.ready() || self.runtimes.active().is_none() { 0 } else { self.runtimes.active().map(|r| r.files.len()).unwrap_or(0) };

@@ -31,10 +31,10 @@ pub struct RuntimeManifest {
     pub id: String,
     /// What model manifests name in `backend`, e.g. `sd-cpp@master-1086-465adf3`.
     pub runtime: String,
-    /// `windows-cuda12`, `windows-vulkan`, `linux-vulkan`.
+    /// `windows-cuda12`, `windows-vulkan`, `linux-vulkan`, `macos-metal`.
     pub build: String,
     pub os: String,
-    /// `cuda` | `vulkan`.
+    /// `cuda` | `vulkan` | `metal`.
     pub gpu: String,
     pub experimental: bool,
     pub server: String,
@@ -46,6 +46,9 @@ pub struct RuntimeManifest {
     /// Linux: the C library version the build was linked against (its binaries refuse older ones).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_glibc: Option<String>,
+    /// macOS: the oldest version the build's binaries start on (their `minos`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_macos: Option<String>,
     pub files: Vec<RuntimeFile>,
 }
 
@@ -127,6 +130,8 @@ pub enum Status {
     UnsupportedOs,
     /// Linux: the C library is older than this runtime build needs.
     GlibcTooOld,
+    /// macOS: the system is older than this runtime build needs.
+    MacosTooOld,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -177,7 +182,7 @@ pub fn pick(hw: &Hardware, builds: &[RuntimeManifest], force_gpu: Option<&str>, 
     if mine.is_empty() {
         choice.status = Status::UnsupportedOs;
         choice.reason = format!("There's no Dawnroom runtime for {} in this version.", hw.os);
-        choice.message = Some("v0.1 runs on Windows and Linux (x86_64). Mac support comes after v0.1.".into());
+        choice.message = Some("Dawnroom runs on Windows, Linux (x86_64) and Macs with Apple silicon.".into());
         return choice;
     }
 
@@ -193,7 +198,11 @@ pub fn pick(hw: &Hardware, builds: &[RuntimeManifest], force_gpu: Option<&str>, 
             Some(f) => format!("No GPU matches {f:?}."),
             None => "No GPU found.".into(),
         };
-        choice.message = Some("Dawnroom needs a GPU: NVIDIA, AMD or Intel, including integrated graphics (experimental). If this computer has one, install or update its graphics driver and restart Dawnroom.".into());
+        choice.message = Some(if hw.os == "macos" {
+            "Dawnroom needs a Mac with Apple silicon (M1 or newer) and its Metal GPU. If this Mac has one, restart Dawnroom; `dawnroom doctor` shows what it found.".into()
+        } else {
+            "Dawnroom needs a GPU: NVIDIA, AMD or Intel, including integrated graphics (experimental). If this computer has one, install or update its graphics driver and restart Dawnroom.".into()
+        });
         return choice;
     };
     let g = &hw.gpus[gi];
@@ -213,6 +222,7 @@ pub fn pick(hw: &Hardware, builds: &[RuntimeManifest], force_gpu: Option<&str>, 
             find("vulkan"),
             format!("{} (compute {}) is older than this CUDA build supports (6.1+), so it uses Vulkan (experimental).", g.name, g.compute_cap.as_deref().unwrap_or("?")),
         ),
+        None if g.vendor == Vendor::Apple => (find("metal"), format!("{} is Apple silicon: Metal (experimental), working from unified memory.", g.name)),
         None if g.integrated => (find("vulkan"), format!("{} is integrated graphics: Vulkan (experimental), working from shared system memory, so it's slow.", g.name)),
         None if g.vendor == Vendor::Nvidia => (find("vulkan"), format!("{} is an NVIDIA GPU; CUDA on {} comes after v0.1, so it uses Vulkan (experimental).", g.name, hw.os)),
         None => (find("vulkan"), format!("{} is {} {} GPU: Vulkan (experimental).", g.name, article(g.vendor.label()), g.vendor.label())),
@@ -233,6 +243,14 @@ pub fn pick(hw: &Hardware, builds: &[RuntimeManifest], force_gpu: Option<&str>, 
     {
         choice.status = Status::GlibcTooOld;
         choice.message = Some(format!("This Linux runtime needs glibc {min} or newer (Ubuntu 26.04, current Fedora or Arch); you have {have}."));
+        return choice;
+    }
+    // The macOS build is linked for a recent macOS; on an older one it can't start either.
+    if let (Some(min), Some(have)) = (&build.min_macos, &hw.macos)
+        && version_lt(have, min)
+    {
+        choice.status = Status::MacosTooOld;
+        choice.message = Some(format!("This Mac runtime needs macOS {min} or newer; you have {have}. Update macOS in System Settings, General, Software Update."));
         return choice;
     }
 
@@ -268,7 +286,7 @@ struct Marker {
     last_used_ms: i64,
 }
 
-/// A device the runtime itself can use (`sd-cli --list-devices`): `CUDA0`, `Vulkan1`, `CPU`.
+/// A device the runtime itself can use (`sd-cli --list-devices`): `CUDA0`, `Vulkan1`, `MTL0`, `CPU`.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Device {
     pub name: String,
@@ -328,10 +346,15 @@ pub fn parse_devices(stdout: &str) -> Vec<Device> {
         .collect()
 }
 
+/// CPU-side devices ggml lists beside the GPUs: the CPU itself, RPC servers and, on a Mac, Accelerate (`BLAS`).
+fn is_gpu(d: &Device) -> bool {
+    d.name != "CPU" && d.name != "BLAS" && !d.name.starts_with("RPC")
+}
+
 /// `--backend <device>` when the runtime sees more than one GPU (a hybrid laptop on Vulkan sees
 /// the iGPU too, and sd.cpp's auto-fit may otherwise spread weights onto it). One GPU: nothing.
 pub fn pin_args(devices: &[Device], gpu: &GpuInfo) -> Vec<String> {
-    let gpus: Vec<&Device> = devices.iter().filter(|d| d.name != "CPU" && !d.name.starts_with("RPC")).collect();
+    let gpus: Vec<&Device> = devices.iter().filter(|d| is_gpu(d)).collect();
     if gpus.len() < 2 {
         return vec![];
     }
@@ -373,6 +396,7 @@ impl Runtimes {
             Status::NoGpu => "no_gpu",
             Status::UnsupportedOs => "unsupported_os",
             Status::GlibcTooOld => "glibc_too_old",
+            Status::MacosTooOld => "macos_too_old",
         };
         let mut msg = self.choice.message.clone().unwrap_or_else(|| self.choice.reason.clone());
         if let Some(l) = &self.choice.link {
@@ -458,10 +482,12 @@ impl Runtimes {
             .collect()
     }
 
-    /// Refuses, in plain words, when the C library is too old for the Linux runtime build (nothing is downloaded).
-    pub fn check_glibc(&self) -> Result<(), BackendError> {
+    /// Refuses, in plain words, when the system is too old for the runtime build: the C library
+    /// on Linux, macOS itself on a Mac (nothing is downloaded).
+    pub fn check_os(&self) -> Result<(), BackendError> {
         match self.choice.status {
             Status::GlibcTooOld => Err(err("glibc_too_old", self.choice.message.clone().unwrap_or_default())),
+            Status::MacosTooOld => Err(err("macos_too_old", self.choice.message.clone().unwrap_or_default())),
             _ => Ok(()),
         }
     }
@@ -472,7 +498,7 @@ impl Runtimes {
         if let Some(exe) = &self.override_exe {
             return Ok(Launch { exe: exe.clone(), args: vec![] });
         }
-        self.check_glibc()?;
+        self.check_os()?;
         let m = self.active().ok_or_else(|| {
             err("no_runtime", self.choice.message.clone().unwrap_or_else(|| format!("{} There's no runtime for this machine.", self.choice.reason)))
         })?;
@@ -640,7 +666,7 @@ impl Runtimes {
             return None;
         }
         let want = squash(&g.name);
-        Some(d.iter().any(|x| x.name != "CPU" && (squash(&x.description).contains(&want) || want.contains(&squash(&x.description)))))
+        Some(d.iter().any(|x| is_gpu(x) && (squash(&x.description).contains(&want) || want.contains(&squash(&x.description)))))
     }
 }
 
@@ -698,18 +724,24 @@ mod tests {
     }
 
     fn hw(os: &'static str, gpus: Vec<GpuInfo>) -> Hardware {
-        Hardware { os, os_version: String::new(), cpu: None, glibc: None, gpus, ram: Ram { total_bytes: 32 << 30, available_bytes: 16 << 30 }, simulated: None }
+        Hardware { os, os_version: String::new(), cpu: None, glibc: None, macos: None, gpus, ram: Ram { total_bytes: 32 << 30, available_bytes: 16 << 30 }, simulated: None }
     }
 
     fn laptop() -> Vec<GpuInfo> {
         vec![gpu("Intel(R) Arc(TM) 140T GPU", Vendor::Intel, true, 128, Some("32.0.101.6881")), gpu("NVIDIA GeForce RTX 5060 Laptop GPU", Vendor::Nvidia, false, 8151, Some("596.36"))]
     }
 
+    fn mac() -> GpuInfo {
+        GpuInfo { name: "Apple M3".into(), vendor: Vendor::Apple, integrated: true, vram_mib: 0, shared_mib: 12124, driver: None, compute_cap: None, source: "metal", memory_estimated: false, luid: None }
+    }
+
     #[test]
-    fn manifests_load_and_cover_v01_platforms() {
+    fn manifests_load_and_cover_every_platform() {
         let all = repo_runtimes();
         let builds: Vec<_> = all.iter().map(|m| m.build.as_str()).collect();
-        assert_eq!(builds, ["linux-vulkan", "windows-cuda12", "windows-vulkan"]);
+        assert_eq!(builds, ["linux-vulkan", "macos-metal", "windows-cuda12", "windows-vulkan"]);
+        let metal = all.iter().find(|m| m.build == "macos-metal").unwrap();
+        assert_eq!((metal.os.as_str(), metal.gpu.as_str(), metal.server.as_str(), metal.min_macos.as_deref()), ("macos", "metal", "sd-server", Some("26.0")));
         assert!(all.iter().all(|m| m.runtime == "sd-cpp@master-1086-465adf3"));
         let cuda = all.iter().find(|m| m.build == "windows-cuda12").unwrap();
         assert_eq!(cuda.files.len(), 2);
@@ -727,6 +759,22 @@ mod tests {
         assert_eq!(pick(&h, &repo_runtimes(), None, None).status, Status::Ok);
         h.glibc = Some("2.9".into());
         assert_eq!(pick(&h, &repo_runtimes(), None, None).status, Status::GlibcTooOld);
+    }
+
+    #[test]
+    fn apple_silicon_uses_metal_and_needs_macos_26() {
+        let mut h = hw("macos", vec![mac()]);
+        h.macos = Some("26.2".into());
+        let c = pick(&h, &repo_runtimes(), None, None);
+        assert_eq!((c.gpu_index, c.build.as_deref(), c.experimental, c.status), (Some(0), Some("macos-metal"), true, Status::Ok));
+        assert!(c.reason.contains("Apple silicon") && c.link.is_none());
+        h.macos = Some("15.7".into());
+        let c = pick(&h, &repo_runtimes(), None, None);
+        assert_eq!(c.status, Status::MacosTooOld);
+        assert_eq!(c.message.as_deref(), Some("This Mac runtime needs macOS 26.0 or newer; you have 15.7. Update macOS in System Settings, General, Software Update."));
+        let none = pick(&hw("macos", vec![]), &repo_runtimes(), None, None);
+        assert_eq!(none.status, Status::NoGpu);
+        assert!(none.message.unwrap().contains("Apple silicon"));
     }
 
     #[test]
@@ -766,7 +814,7 @@ mod tests {
         let none = pick(&hw("windows", vec![]), &repo_runtimes(), None, None);
         assert_eq!((none.status, none.runtime.clone()), (Status::NoGpu, None));
         assert!(none.message.unwrap().contains("driver"));
-        assert_eq!(pick(&hw("macos", laptop()), &repo_runtimes(), None, None).status, Status::UnsupportedOs);
+        assert_eq!(pick(&hw("freebsd", laptop()), &repo_runtimes(), None, None).status, Status::UnsupportedOs);
         let f = pick(&hw("windows", laptop()), &repo_runtimes(), Some("arc"), None);
         assert_eq!((f.gpu_index, f.build.as_deref(), f.forced), (Some(0), Some("windows-vulkan"), true));
         let f = pick(&hw("windows", laptop()), &repo_runtimes(), None, Some("windows-vulkan"));
@@ -781,6 +829,9 @@ mod tests {
         assert_eq!(pin_args(&vk, &laptop()[1]), ["--backend", "Vulkan1"]);
         assert_eq!(pin_args(&vk, &laptop()[0]), ["--backend", "Vulkan0"]);
         assert!(parse_devices("ggml_cuda_init: found 1 CUDA devices\n").is_empty());
+        // A Mac lists Metal, Accelerate (BLAS) and the CPU: one GPU, so nothing to pin.
+        let metal = parse_devices("MTL0\tApple M3\nBLAS\tAccelerate\nCPU\tApple M3\n");
+        assert!(pin_args(&metal, &mac()).is_empty());
     }
 
     #[tokio::test]
@@ -796,7 +847,7 @@ mod tests {
             w.finish().unwrap();
             let size = std::fs::metadata(&zpath).unwrap().len();
             let sha = sha256_file(&zpath, |_| {}).unwrap();
-            let m = RuntimeManifest { schema: 1, id: format!("rt-{build}"), runtime: "sd-cpp@x".into(), build: build.into(), os: "windows".into(), gpu: "vulkan".into(), experimental: true, server: "sd-server.exe".into(), cli: "sd-cli.exe".into(), min_driver: None, min_driver_source: None, min_glibc: None, files: vec![RuntimeFile { name: format!("{build}-real-name.zip"), url: "https://unused".into(), size, sha256: sha, unpacked_size: 10 }] };
+            let m = RuntimeManifest { schema: 1, id: format!("rt-{build}"), runtime: "sd-cpp@x".into(), build: build.into(), os: "windows".into(), gpu: "vulkan".into(), experimental: true, server: "sd-server.exe".into(), cli: "sd-cli.exe".into(), min_driver: None, min_driver_source: None, min_glibc: None, min_macos: None, files: vec![RuntimeFile { name: format!("{build}-real-name.zip"), url: "https://unused".into(), size, sha256: sha, unpacked_size: 10 }] };
             (zpath, m)
         };
         let (za, a) = mk("windows-vulkan");

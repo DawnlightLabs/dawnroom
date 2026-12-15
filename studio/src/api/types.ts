@@ -277,7 +277,7 @@ export interface ModelList {
   models: Model[];
 }
 
-export type ChoiceStatus = 'ok' | 'driver_too_old' | 'no_driver' | 'no_gpu' | 'unsupported_os' | 'glibc_too_old';
+export type ChoiceStatus = 'ok' | 'driver_too_old' | 'no_driver' | 'no_gpu' | 'unsupported_os' | 'glibc_too_old' | 'macos_too_old';
 
 /** GET /api/hardware, the parts Studio uses. */
 export interface Hardware {

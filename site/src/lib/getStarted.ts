@@ -3,7 +3,7 @@
  * "Get started" and /docs Install, so the two can't drift. Sizes come from the registry.
  */
 import { loadModels, gb } from './registry';
-import { BIN, DOWNLOAD_URL } from '../config';
+import { BIN, DOWNLOAD_URL, DOWNLOAD_URL_MACOS } from '../config';
 
 export const FIRST_PROMPT = 'a lighthouse at dawn';
 
@@ -20,7 +20,7 @@ export function getStarted(): { studio: Step[]; cli: Step[] } {
     studio: [
       {
         title: 'Install',
-        text: ready ? 'Run the Windows installer.' : 'The Windows installer is coming with v0.1.',
+        text: ready ? `Run the installer for Windows or Linux${DOWNLOAD_URL_MACOS ? ', or open the Mac app' : ' (the Mac app comes with v0.1.1)'}.` : 'The Windows installer is coming with v0.1.',
         link: { href: '/download', label: 'Download page' },
       },
       { title: 'Get a model', text: `First run checks your graphics card and offers a starter: Quality (${quality}) or Fast (${fast}). It downloads once, then works offline.` },

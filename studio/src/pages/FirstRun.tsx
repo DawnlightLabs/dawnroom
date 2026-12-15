@@ -15,6 +15,7 @@ import { bytes, eta, isRuntimeStep, pausedLabel, pullTotals, runtimeStepLabel, s
 import { fitFor, memoryShort } from '../lib/models';
 import { inTauri, openExternal, pickFolder } from '../lib/tauri';
 import { LicenceSheet } from './Models';
+import { isMac, TRAY } from '../lib/platform';
 
 /** Kept free on top of a download, same as the engine (engine/src/disk.rs). */
 const RESERVE = 500_000_000;
@@ -113,7 +114,7 @@ export function FirstRun() {
     { id: 'machine', label: 'Your machine', reading: `${shortGpu(gpu.name)} · ${vram(gpu.vram_total_mib)}` },
     { id: 'where', label: 'Where models live', reading: target ? `${driveName(target)} · ${bytes(target.free_bytes)} free` : (where ?? '…') },
     { id: 'model', label: 'Your first model', reading: gen ? `${gen.name}${alsoEdit && editExtra ? ` + ${editExtra.name}` : ''} · ${bytes(needed)}` : '…' },
-    ...(inTauri ? [{ id: 'signin' as Step, label: 'At sign-in', reading: signIn ? 'starts in the tray' : 'off' }] : []),
+    ...(inTauri ? [{ id: 'signin' as Step, label: 'At sign-in', reading: signIn ? `starts in the ${TRAY}` : 'off' }] : []),
   ];
   const at = Math.max(0, steps.findIndex((x) => x.id === step));
   const started = moving.length > 0;
@@ -267,7 +268,7 @@ export function FirstRun() {
             </>
           ) : (
             <>
-              <StepHead title="Start Dawnroom when you sign in?" line="It opens quietly in the tray, so agents can reach it and downloads carry on. You can change this in Settings." docs={DOCS.tray} />
+              <StepHead title="Start Dawnroom when you sign in?" line={`It opens quietly in the ${TRAY}, so agents can reach it and downloads carry on. You can change this in Settings.`} docs={DOCS.tray} />
               <div role="radiogroup" aria-label="Start at sign-in" className="grid grid-cols-2 gap-3">
                 {[
                   { on: false, title: 'Not now', line: 'Open it from the Start menu when you need it.' },
@@ -495,14 +496,18 @@ function FirstPrompt({ ready, model }: { ready: boolean; model?: Model }) {
 
 /** No GPU the engine can use. Say so plainly, and what to try. */
 export function NoGpu({ onRetry }: { onRetry: () => void }) {
-  const steps = ['Install or update your graphics driver (NVIDIA, AMD or Intel), then restart your computer.', 'Come back and check again.'];
+  const steps = isMac
+    ? ['Dawnroom needs a Mac with Apple silicon (M1 or newer). Apple menu, About This Mac shows the chip.', 'On Apple silicon, restart your Mac and check again.']
+    : ['Install or update your graphics driver (NVIDIA, AMD or Intel), then restart your computer.', 'Come back and check again.'];
   return (
     <main className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-7">
       <div className="enter flex w-full max-w-[600px] flex-1 flex-col justify-center gap-6 py-10">
         <header className="flex flex-col gap-3">
           <h1 className="m-0 font-display text-[44px] leading-[1.1] font-light tracking-[-0.02em]">No graphics card found.</h1>
           <p className="m-0 text-[15px] leading-normal text-muted">
-            {PRODUCT_NAME} makes images on your own graphics card: NVIDIA through CUDA, AMD and Intel through Vulkan (experimental), including built-in graphics.
+            {isMac
+              ? `${PRODUCT_NAME} makes images on your Mac's own graphics: Apple silicon through Metal (experimental).`
+              : `${PRODUCT_NAME} makes images on your own graphics card: NVIDIA through CUDA, AMD and Intel through Vulkan (experimental), including built-in graphics.`}
           </p>
         </header>
         <section className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
@@ -520,17 +525,21 @@ export function NoGpu({ onRetry }: { onRetry: () => void }) {
           <Button variant="solid" onClick={onRetry} className="h-9 rounded-card px-4 text-[14px]">
             Check again
           </Button>
-          <Button onClick={() => openExternal('https://www.nvidia.com/en-us/drivers/')} className="border-line-strong">
-            NVIDIA drivers
-          </Button>
-          <Button onClick={() => openExternal('https://www.amd.com/en/support/download/drivers.html')} className="border-line-strong">
-            AMD drivers
-          </Button>
-          <Button onClick={() => openExternal('https://www.intel.com/content/www/us/en/support/detect.html')} className="border-line-strong">
-            Intel drivers
-          </Button>
+          {!isMac && (
+            <>
+              <Button onClick={() => openExternal('https://www.nvidia.com/en-us/drivers/')} className="border-line-strong">
+                NVIDIA drivers
+              </Button>
+              <Button onClick={() => openExternal('https://www.amd.com/en/support/download/drivers.html')} className="border-line-strong">
+                AMD drivers
+              </Button>
+              <Button onClick={() => openExternal('https://www.intel.com/content/www/us/en/support/detect.html')} className="border-line-strong">
+                Intel drivers
+              </Button>
+            </>
+          )}
         </div>
-        <p className="m-0 text-[12.5px] text-muted">Mac support, and cloud models with your own keys, come after v0.1.</p>
+        <p className="m-0 text-[12.5px] text-muted">Cloud models with your own keys come in a later version.</p>
       </div>
     </main>
   );

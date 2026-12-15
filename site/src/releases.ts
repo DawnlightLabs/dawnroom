@@ -22,6 +22,20 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.1.1',
+    date: '2026-12-15',
+    summary: 'Dawnroom on the Mac: Apple silicon, through Metal.',
+    notes: [
+      'macOS on Apple silicon (M1 and newer), experimental: Studio, the CLI and the MCP server, running models on the Mac’s GPU through Metal. Needs macOS 26 or newer; Dawnroom checks and says so if yours is older.',
+      'The engine asks Metal how much of the unified memory the GPU may use, and checks each model’s fit against that, not the whole number on the box.',
+      'The install script works on a Mac too: it puts Studio in Applications in your home folder and dawnroom on your PATH.',
+      'The Mac app isn’t notarized yet: the first time you open it from the .dmg, macOS asks you to allow it in System Settings, Privacy & Security. The install script avoids that.',
+      'dawnroom doctor and /api/hardware show the macOS or glibc version the runtime is checked against.',
+    ],
+    // Added from the built artifacts (size and sha256 from SHA256SUMS) when the release is published.
+    files: [],
+  },
+  {
     version: '0.1.0',
     date: '2026-11-20',
     summary: 'The first release: local image generation and editing, with Studio, a CLI and an MCP server.',

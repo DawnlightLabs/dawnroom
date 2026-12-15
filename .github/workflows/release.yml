@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag like v0.1.0 to build everything and attach it to a DRAFT release.
+# Push a tag like v0.1.1 to build everything and attach it to a DRAFT release.
 # Nothing is public until you publish the draft yourself.
 on:
   push:
@@ -166,9 +166,84 @@ jobs:
           path: out/*
           if-no-files-found: error
 
+  macos:
+    name: macOS (Apple silicon .dmg, app update, CLI archive)
+    needs: version
+    # Apple silicon. The sd.cpp runtime it downloads needs macOS 26, so Studio asks for it too.
+    runs-on: macos-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      # Optional: with a Developer ID certificate and these secrets, Tauri signs and notarizes the app.
+      # Without them the app is ad-hoc signed (tauri.conf.json), so macOS asks once before it opens.
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            engine
+            studio/src-tauri
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: studio/package-lock.json
+
+      - name: Build the engine
+        working-directory: engine
+        run: cargo build --release --bin dawnroom
+
+      - name: Stage the engine for Studio's app
+        run: |
+          mkdir -p studio/src-tauri/binaries
+          cp engine/target/release/dawnroom studio/src-tauri/binaries/dawnroom-aarch64-apple-darwin
+
+      - name: Build Studio's app and .dmg
+        working-directory: studio
+        run: |
+          # Empty secrets would make Tauri try to sign with nothing: only pass the ones that are set.
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            [ -n "${!v}" ] || unset "$v"
+          done
+          npm ci
+          npx tauri build --bundles app,dmg
+
+      - name: Collect the files
+        run: |
+          mkdir -p out cli/registry/runtimes
+          b=studio/src-tauri/target/release/bundle
+          cp "$b/dmg/Dawnroom_${VERSION}_aarch64.dmg" out/
+          # The updater archive is named without a version; give it one, like the other files.
+          cp "$b/macos/Dawnroom.app.tar.gz" "out/Dawnroom_${VERSION}_aarch64.app.tar.gz"
+          if [ -f "$b/macos/Dawnroom.app.tar.gz.sig" ]; then
+            cp "$b/macos/Dawnroom.app.tar.gz.sig" "out/Dawnroom_${VERSION}_aarch64.app.tar.gz.sig"
+          else
+            echo "::warning::no .sig next to the app archive (updater artefacts off?)"
+          fi
+          # The --cli download: install.sh expects ./dawnroom and ./registry at the archive root.
+          cp engine/target/release/dawnroom cli/
+          cp registry/*.toml cli/registry/
+          cp registry/runtimes/*.toml cli/registry/runtimes/
+          tar -czf "out/dawnroom-${VERSION}-macos-arm64.tar.gz" -C cli .
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: out/*
+          if-no-files-found: error
+
   draft:
     name: Draft release
-    needs: [version, windows, linux]
+    needs: [version, windows, linux, macos]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -184,7 +259,7 @@ jobs:
       - name: SHA256SUMS (sha256sum format; the files install.ps1, install.sh and the download page use)
         working-directory: dl
         run: |
-          sha256sum *.exe *.zip *.deb *.AppImage *.tar.gz > SHA256SUMS
+          sha256sum *.exe *.zip *.deb *.AppImage *.dmg *.tar.gz > SHA256SUMS
           cat SHA256SUMS
 
       - name: latest.json for the updater
@@ -199,6 +274,7 @@ jobs:
               "linux-x86_64": f"Dawnroom_{v}_amd64.AppImage",
               # Without this, a .deb install falls back to the AppImage entry and refuses it.
               "linux-x86_64-deb": f"Dawnroom_{v}_amd64.deb",
+              "darwin-aarch64": f"Dawnroom_{v}_aarch64.app.tar.gz",
           }
           platforms = {}
           for key, name in files.items():

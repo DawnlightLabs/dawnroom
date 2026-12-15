@@ -118,7 +118,7 @@ enum Cmd {
     Status,
     /// Stop the engine: frees the GPU and memory (a download in progress keeps what it has)
     Stop,
-    /// Update a CLI-only or Linux tarball install to the latest release (checked against its
+    /// Update a CLI-only install or a Linux or Mac tarball install to the latest release (checked against its
     /// SHA256SUMS; models and images stay). Installs that came with Studio update from Studio
     Update,
     /// What Auto picks now for generate and edit, and why (or which model to pull).

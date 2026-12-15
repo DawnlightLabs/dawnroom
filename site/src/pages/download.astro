@@ -11,7 +11,7 @@ import Command from '../components/Command.astro';
 import type { BrandName } from '../lib/brands';
 import { loadModels, loadRuntimes, gb } from '../lib/registry';
 import { RELEASES } from '../releases';
-import { DOWNLOAD_URL, DOWNLOAD_URL_LINUX, PRODUCT_NAME, REPO_URL, LICENCE, BIN, INSTALL_PS1, INSTALL_SH } from '../config';
+import { DOWNLOAD_URL, DOWNLOAD_URL_LINUX, DOWNLOAD_URL_MACOS, PRODUCT_NAME, REPO_URL, LICENCE, BIN, INSTALL_PS1, INSTALL_SH } from '../config';
 
 type Status = 'works' | 'experimental' | 'later';
 interface Gpu { brand: BrandName; name: string; status: Status; label: string }
@@ -41,8 +41,9 @@ const platforms: Platform[] = [
     ],
   },
   {
-    id: 'macos', brand: 'apple', name: 'macOS', sub: 'Apple silicon', ready: false, when: 'a later version', url: null,
-    gpus: [{ brand: 'apple', name: 'Apple M1 and newer', status: 'later', label: 'After v0.1' }],
+    id: 'macos', brand: 'apple', name: 'macOS', sub: 'Apple silicon, macOS 26 or newer', ready: true, when: 'v0.1.1', url: DOWNLOAD_URL_MACOS,
+    note: 'The app isn’t notarized yet, so the first time macOS says it can’t check it: open System Settings, Privacy & Security, and choose Open Anyway. The terminal install below avoids that screen. Intel Macs aren’t supported.',
+    gpus: [{ brand: 'apple', name: 'Apple M1 and newer', status: 'experimental', label: 'Experimental' }],
   },
 ];
 
@@ -55,13 +56,14 @@ const runtimeRows = [
   { label: 'Windows, NVIDIA (CUDA)', r: rt('windows-cuda12') },
   { label: 'Windows, AMD, Intel and built-in graphics (Vulkan)', r: rt('windows-vulkan') },
   { label: 'Linux (Vulkan)', r: rt('linux-vulkan') },
+  { label: 'macOS (Metal)', r: rt('macos-metal') },
 ];
 const starters = models.filter((m) => m.preset);
 const quality = models.find((m) => m.preset === 'Quality')!;
 const dateStr = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const platformBrand = { windows: 'windows', linux: 'linux', macos: 'apple' } as const;
 ---
-<Base title="Download" nav="download" description={`Download ${PRODUCT_NAME} for Windows, with Linux and macOS to follow. Which graphics cards work, requirements and every version's notes.`}>
+<Base title="Download" nav="download" description={`Download ${PRODUCT_NAME} for Windows, Linux and macOS. Which graphics cards work, requirements and every version's notes.`}>
   <div class="wrap pt-10 md:pt-14">
     <header class="dl-head">
       <Mark cap={32} markOnly class="mb-5" />
@@ -111,10 +113,10 @@ const platformBrand = { windows: 'windows', linux: 'linux', macos: 'apple' } as 
 
     <section aria-labelledby="term-h" class="dl-section">
       <h2 id="term-h" class="dl-h2">From a terminal</h2>
-      <p class="dl-term-note">One command, per user, no admin. It downloads the latest release from GitHub, checks it against the release's checksums, and installs it with <code>{BIN}</code> on your PATH. Run it again to update. Works from the v0.1 release.</p>
+      <p class="dl-term-note">One command, per user, no admin. It downloads the latest release from GitHub, checks it against the release's checksums, and installs it with <code>{BIN}</code> on your PATH. Run it again to update. Works from the v0.1 release (on a Mac, from v0.1.1).</p>
       <div class="dl-term">
         <div><h3 class="eyebrow">Windows · PowerShell</h3><Command cmd={INSTALL_PS1} label="Copy the Windows install command" /></div>
-        <div><h3 class="eyebrow">Linux · x86_64</h3><Command cmd={INSTALL_SH} label="Copy the Linux install command" /></div>
+        <div><h3 class="eyebrow">macOS · Linux</h3><Command cmd={INSTALL_SH} label="Copy the macOS and Linux install command" /></div>
       </div>
       <p class="dl-term-note">Only the engine and CLI, for servers and agents: add <code>--cli</code> (<code>curl … | sh -s -- --cli</code>; on Windows, <a href="/docs#from-a-terminal">see the docs</a>). Read the scripts first: <a href="/install.ps1">install.ps1</a>, <a href="/install.sh">install.sh</a>.</p>
     </section>

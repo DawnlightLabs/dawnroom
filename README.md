@@ -23,12 +23,12 @@
 
 ChatGPT and Gemini made image generation effortless. Running open models on your own hardware still means tools built around nodes, samplers and checkpoints. Dawnroom is the middle ground: install it, describe what you want, get an image. It runs on your own GPU and nothing leaves your machine.
 
-- **Studio**: a desktop app (Windows; Linux is experimental) with a chat-style Create view, a gallery of everything you've made, a model library and storage tools.
+- **Studio**: a desktop app (Windows; Linux and macOS on Apple silicon are experimental) with a chat-style Create view, a gallery of everything you've made, a model library and storage tools.
 - **CLI**: `dawnroom run "a lighthouse at first light"` and you have a PNG.
 - **MCP server**: agents like Claude Code and Codex can generate and edit images for you.
 - **OpenAI-compatible API** on `localhost`, so existing scripts and tools work as they are.
 
-> **Status:** v0.1.0 is out (2026-11-20). Windows is supported; Linux is experimental and needs glibc 2.43 or newer. Download it from the [latest release](https://github.com/DawnlightLabs/dawnroom/releases/latest) or use the install commands below. You can also build from source (see [Build from source](#build-from-source)).
+> **Status:** v0.1.0 is out (2026-11-20). Windows is supported; Linux is experimental and needs glibc 2.43 or newer. v0.1.1 adds macOS on Apple silicon (experimental, macOS 26 or newer). Download it from the [latest release](https://github.com/DawnlightLabs/dawnroom/releases/latest) or use the install commands below. You can also build from source (see [Build from source](#build-from-source)).
 
 ## Install
 
@@ -36,6 +36,7 @@ ChatGPT and Gemini made image generation effortless. Running open models on your
 
 - Windows: `Dawnroom_<version>_x64-setup.exe` (one click, per user, puts `dawnroom` on your PATH)
 - Linux (experimental): `Dawnroom_<version>_amd64.deb` or `Dawnroom_<version>_amd64.AppImage`
+- macOS on Apple silicon (experimental, from v0.1.1): `Dawnroom_<version>_aarch64.dmg`. The app isn't notarized yet: the first time, allow it in System Settings → Privacy & Security (the install command below avoids that)
 
 **From a terminal.** One command installs Studio and the CLI, checking every download against the release's `SHA256SUMS`:
 
@@ -44,6 +45,7 @@ irm https://dawnroom.dawnlightlabs.com/install.ps1 | iex
 ```
 
 ```sh
+# Linux x86_64, and macOS on Apple silicon from v0.1.1
 curl -fsSL https://dawnroom.dawnlightlabs.com/install.sh | sh
 ```
 
@@ -105,7 +107,7 @@ Model files are big. Dawnroom's downloads:
 - **resume where they stopped** after a crash, a power cut or a restart, without starting over;
 - **verify every file** with sha256;
 - **refuse captive-portal pages** and redirects to unexpected hosts;
-- keep your laptop awake while they run (Windows).
+- keep your laptop awake while they run (Windows and macOS).
 
 ### Your library and your disk
 - **Gallery**: browse every image and every session, open a print full-screen with its recipe and its edit history, favourite, delete, or send it back to Create to edit.
@@ -122,12 +124,12 @@ Everything runs locally. The engine listens on `127.0.0.1` only. Your prompts, i
 | Windows | NVIDIA (GTX 10 series and newer), CUDA | Supported |
 | Windows | AMD Radeon, Intel Arc, built-in graphics, Vulkan | Experimental |
 | Linux x86_64 | Any Vulkan GPU | Experimental |
-| macOS | | Planned after v0.1 |
+| macOS 26 or newer | Apple silicon (M1 and newer), Metal | Experimental (from v0.1.1) |
 
 - NVIDIA on Windows needs driver **572.61 or newer**. Dawnroom detects an old or missing driver and tells you what to update.
 - System RAM counts too: models bigger than your GPU can run with RAM offload, more slowly.
 - Built-in graphics work through shared memory and are slow, but they work.
-- Bigger GPUs and unified-memory machines run bigger models.
+- Bigger GPUs and unified-memory machines run bigger models. On a Mac the engine asks Metal how much of the unified memory the GPU may use and checks each model against that. Intel Macs aren't supported.
 
 ## Models
 
@@ -245,16 +247,16 @@ Unknown model names fall back to Auto. The native API (`/api/jobs` with live pro
 
 ## Where your data lives
 
-| | Windows | Linux |
-|---|---|---|
-| Models, images, history | `%LOCALAPPDATA%\Dawnroom` | `~/.local/share/dawnroom` |
-| Config | `%APPDATA%\Dawnroom\config.toml` | `~/.config/dawnroom/config.toml` |
+| | Windows | Linux | macOS |
+|---|---|---|---|
+| Models, images, history | `%LOCALAPPDATA%\Dawnroom` | `~/.local/share/dawnroom` | `~/Library/Application Support/Dawnroom` |
+| Config | `%APPDATA%\Dawnroom\config.toml` | `~/.config/dawnroom/config.toml` | `~/.config/dawnroom/config.toml` |
 
 You can move the data folder to another drive from Studio (Settings → Storage) or with `dawnroom storage move <folder>`.
 
 ## Build from source
 
-You need a stable Rust toolchain and Node.js (LTS). For the desktop app you also need the [Tauri prerequisites](https://tauri.app/start/prerequisites/) (WebView2 on Windows).
+You need a stable Rust toolchain and Node.js (LTS). For the desktop app you also need the [Tauri prerequisites](https://tauri.app/start/prerequisites/) (WebView2 on Windows, Xcode's command line tools on a Mac).
 
 ```sh
 # Engine and CLI
@@ -292,9 +294,10 @@ OpenAI-compatible API ──┘        Auto · fit · model registry · storage
 ## Roadmap
 
 - **v0.1** (released): local generate and edit, Studio, CLI, MCP, installers for Windows and Linux.
+- **v0.1.1**: macOS on Apple silicon through Metal (experimental): the Mac app, the CLI, MCP and the install script.
 - **v0.2 Director**: an agent that plans prompts, makes variations, reviews them and refines, with your own API keys or a local model. Plus open, shareable Recipes for multi-step workflows.
 - **v0.3 Video**: local video generation on small GPUs, and cloud video with your own keys.
-- **Running tracks**: macOS, more GPUs, more models, community measurements with `dawnroom bench`.
+- **Running tracks**: more of the Mac (a notarized app, measured times), more GPUs, more models, community measurements with `dawnroom bench`.
 
 More at [dawnroom.dawnlightlabs.com/vision](https://dawnroom.dawnlightlabs.com/vision).
 

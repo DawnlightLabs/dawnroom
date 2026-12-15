@@ -92,7 +92,7 @@ pub fn quit_app(app: AppHandle) {
     quit(&app);
 }
 
-fn quit(app: &AppHandle) {
+pub(crate) fn quit(app: &AppHandle) {
     crate::QUITTING.store(true, std::sync::atomic::Ordering::SeqCst);
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.hide();

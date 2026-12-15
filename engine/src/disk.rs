@@ -84,7 +84,7 @@ fn platform_space(path: &Path) -> Option<Space> {
 /// A drive the data folder could live on (first run's "Where models live").
 #[derive(Debug, Clone, Serialize)]
 pub struct Drive {
-    /// `C:\` on Windows, the mount point on Linux.
+    /// `C:\` on Windows, the mount point on Linux and macOS.
     pub root: String,
     /// The volume label ("Data"), when it has one.
     pub label: Option<String>,
@@ -117,7 +117,7 @@ pub fn drives(data_dir: &Path, default_dir: &Path) -> Vec<Drive> {
         .collect()
 }
 
-/// The drive root a path is on: `C:\` on Windows, the deepest listed mount point on Linux.
+/// The drive root a path is on: `C:\` on Windows, the deepest listed mount point on Linux and macOS.
 fn root_of(p: &Path) -> String {
     if cfg!(windows) {
         return p.ancestors().last().map(|r| r.display().to_string()).unwrap_or_default().trim_start_matches(r"\\?\").to_string();
@@ -146,7 +146,7 @@ fn roots() -> Vec<(String, Option<String>)> {
         .collect()
 }
 
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn roots() -> Vec<(String, Option<String>)> {
     const REAL: &[&str] = &["ext4", "ext3", "btrfs", "xfs", "f2fs", "zfs", "ntfs", "ntfs3", "exfat", "vfat"];
     let mounts = std::fs::read_to_string("/proc/mounts").unwrap_or_default();
@@ -156,10 +156,38 @@ fn roots() -> Vec<(String, Option<String>)> {
         .filter_map(|l| {
             let f: Vec<&str> = l.split_whitespace().collect();
             let (dev, at, fs) = (*f.first()?, f.get(1)?.replace("\\040", " "), *f.get(2)?);
-            let wanted = at == "/" || ["/home", "/mnt/", "/media/", "/run/media/", "/data"].iter().any(|p| at.starts_with(p));
-            (REAL.contains(&fs) && wanted && seen.insert(dev.to_string())).then(|| (at.clone(), None))
+            // `/` always counts, whatever it is (overlay in a container or on a live USB), so the
+            // list is never empty; other mounts only when they're real disks.
+            let real = at == "/" || (REAL.contains(&fs) && ["/home", "/mnt/", "/media/", "/run/media/", "/data"].iter().any(|p| at.starts_with(p)));
+            (real && seen.insert(dev.to_string())).then(|| (at.clone(), None))
         })
         .collect()
+}
+
+/// The startup disk (`/`) and disks under `/Volumes` that Finder shows: local, writable, not a
+/// system volume. On APFS, `/` reports its container's space, which the data volume shares.
+#[cfg(target_os = "macos")]
+fn roots() -> Vec<(String, Option<String>)> {
+    let mut list: *mut libc::statfs = std::ptr::null_mut();
+    // SAFETY: getmntinfo points `list` at `n` statfs records it owns; they're only read here.
+    let n = unsafe { libc::getmntinfo(&mut list, libc::MNT_NOWAIT) };
+    let startup = ("/".to_string(), Some("Startup disk".to_string()));
+    if n <= 0 || list.is_null() {
+        return vec![startup];
+    }
+    let mounts = unsafe { std::slice::from_raw_parts(list, n as usize) };
+    let text = |b: &[libc::c_char]| unsafe { std::ffi::CStr::from_ptr(b.as_ptr()) }.to_string_lossy().into_owned();
+    let mut out = vec![startup];
+    for m in mounts {
+        let at = text(&m.f_mntonname);
+        let flags = m.f_flags as i32;
+        let shown = flags & libc::MNT_LOCAL != 0 && flags & libc::MNT_RDONLY == 0 && flags & libc::MNT_DONTBROWSE == 0;
+        if shown && at.starts_with("/Volumes/") {
+            let label = at.trim_start_matches("/Volumes/").to_string();
+            out.push((at, Some(label)));
+        }
+    }
+    out
 }
 
 #[cfg(test)]

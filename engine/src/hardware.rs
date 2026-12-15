@@ -1,6 +1,6 @@
 //! What this machine has: every GPU (any vendor), its memory, the NVIDIA driver, system RAM.
 //! Windows lists adapters with DXGI; Linux uses nvidia-smi, `vulkaninfo --summary` and
-//! /sys/class/drm. nvidia-smi stays the source of NVIDIA VRAM numbers (the measurements in the
+//! /sys/class/drm; a Mac asks Metal for its GPU and the part of unified memory it may use. nvidia-smi stays the source of NVIDIA VRAM numbers (the measurements in the
 //! registry use its 8151 MiB, not DXGI's). Detected once at start; RAM availability is live.
 
 use serde::Serialize;
@@ -19,6 +19,7 @@ pub enum Vendor {
     Nvidia,
     Amd,
     Intel,
+    Apple,
     Other,
 }
 
@@ -36,6 +37,7 @@ impl Vendor {
             Vendor::Nvidia => "NVIDIA",
             Vendor::Amd => "AMD",
             Vendor::Intel => "Intel",
+            Vendor::Apple => "Apple",
             Vendor::Other => "other",
         }
     }
@@ -55,7 +57,7 @@ pub struct GpuInfo {
     pub driver: Option<String>,
     /// CUDA compute capability, NVIDIA only (from nvidia-smi), e.g. "12.0".
     pub compute_cap: Option<String>,
-    /// Where these numbers came from: "dxgi", "nvidia-smi", "sysfs", "vulkaninfo".
+    /// Where these numbers came from: "dxgi", "nvidia-smi", "sysfs", "vulkaninfo", "metal".
     pub source: &'static str,
     /// The memory number is a guess (e.g. half of RAM for an Intel iGPU on Linux).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -92,6 +94,9 @@ pub struct Hardware {
     /// Linux only: the C library version (the runtime build needs a recent one).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub glibc: Option<String>,
+    /// macOS only: its version (`26.2`); the runtime build needs a recent one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub macos: Option<String>,
     pub gpus: Vec<GpuInfo>,
     pub ram: Ram,
     /// Set when `DAWNROOM_SIMULATE` changed what was detected (dev and tests only).
@@ -121,7 +126,7 @@ pub async fn detect() -> Hardware {
             gpus.push(nvidia_info(n));
         }
     }
-    let mut hw = Hardware { os: os_name(), os_version: os_version().await, cpu: cpu_name().await, glibc: glibc_version(), gpus, ram: ram(), simulated: None };
+    let mut hw = Hardware { os: os_name(), os_version: os_version().await, cpu: cpu_name().await, glibc: glibc_version(), macos: macos_version().await, gpus, ram: ram(), simulated: None };
     if let Ok(sim) = std::env::var("DAWNROOM_SIMULATE") {
         simulate(&mut hw, sim.trim());
     }
@@ -143,6 +148,14 @@ pub fn simulate(hw: &mut Hardware, what: &str) {
     }
     eprintln!("[engine] simulating hardware: {what}");
     hw.simulated = Some(what.to_string());
+}
+
+/// The macOS version (`26.2`), from `sw_vers`; `None` on other systems.
+async fn macos_version() -> Option<String> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    run("sw_vers", &["-productVersion"]).await.map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
 }
 
 pub fn os_name() -> &'static str {
@@ -301,7 +314,7 @@ async fn cpu_name() -> Option<String> {
 
 // ---------- Linux ----------
 
-#[cfg(not(windows))]
+#[cfg(all(unix, not(target_os = "macos")))]
 async fn platform_gpus(_nvidia: &[NvidiaRow]) -> Vec<GpuInfo> {
     let ram_mib = ram().total_bytes >> 20;
     let drm = drm_cards();
@@ -342,7 +355,7 @@ async fn platform_gpus(_nvidia: &[NvidiaRow]) -> Vec<GpuInfo> {
     gpus
 }
 
-#[cfg(not(windows))]
+#[cfg(all(unix, not(target_os = "macos")))]
 struct DrmCard {
     vendor: u32,
     device: u32,
@@ -350,7 +363,7 @@ struct DrmCard {
     gtt_mib: Option<u64>,
 }
 
-#[cfg(not(windows))]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn drm_cards() -> Vec<DrmCard> {
     let read = |p: std::path::PathBuf| std::fs::read_to_string(p).ok().map(|s| s.trim().to_string());
     let hex = |s: Option<String>| s.and_then(|s| u32::from_str_radix(s.trim_start_matches("0x"), 16).ok());
@@ -420,14 +433,14 @@ pub fn parse_vulkaninfo(text: &str) -> Vec<GpuInfo> {
     out
 }
 
-#[cfg(not(windows))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub fn ram() -> Ram {
     let text = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
     let kb = |key: &str| text.lines().find(|l| l.starts_with(key)).and_then(|l| l.split_whitespace().nth(1)).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0) * 1024;
     Ram { total_bytes: kb("MemTotal:"), available_bytes: kb("MemAvailable:") }
 }
 
-#[cfg(not(windows))]
+#[cfg(all(unix, not(target_os = "macos")))]
 async fn os_version() -> String {
     let pretty = std::fs::read_to_string("/etc/os-release")
         .ok()
@@ -439,10 +452,126 @@ async fn os_version() -> String {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(all(unix, not(target_os = "macos")))]
 async fn cpu_name() -> Option<String> {
     let t = std::fs::read_to_string("/proc/cpuinfo").ok()?;
     t.lines().find_map(|l| l.strip_prefix("model name").and_then(|v| v.split_once(':')).map(|(_, v)| v.trim().to_string()))
+}
+
+
+// ---------- macOS ----------
+
+/// The Mac's GPU as Metal sees it: Apple silicon has one, working from unified memory. Its budget is
+/// `recommendedMaxWorkingSetSize`, the number sd.cpp's Metal backend itself goes by.
+#[cfg(target_os = "macos")]
+async fn platform_gpus(_nvidia: &[NvidiaRow]) -> Vec<GpuInfo> {
+    tokio::task::spawn_blocking(metal::default_device).await.ok().flatten().into_iter().collect()
+}
+
+#[cfg(target_os = "macos")]
+mod metal {
+    //! Just enough of Metal, through the Objective-C runtime, to name the GPU and read its budget.
+    use super::{GpuInfo, Vendor};
+    use std::ffi::{CStr, c_char, c_void};
+
+    #[link(name = "Metal", kind = "framework")]
+    unsafe extern "C" {
+        fn MTLCreateSystemDefaultDevice() -> *mut c_void;
+    }
+    #[link(name = "Foundation", kind = "framework")]
+    unsafe extern "C" {}
+    #[link(name = "objc")]
+    unsafe extern "C" {
+        fn sel_registerName(name: *const c_char) -> *const c_void;
+        fn objc_msgSend();
+    }
+
+    /// Sends a message that takes no arguments and returns a pointer-sized value (an object, an
+    /// integer or a BOOL), on arm64 and x86_64 alike.
+    unsafe fn send(obj: *mut c_void, sel: &CStr) -> usize {
+        // SAFETY: objc_msgSend has to be called through the type of the method it reaches; every
+        // method used here takes no arguments and returns a value that fits a register.
+        let f: unsafe extern "C" fn(*mut c_void, *const c_void) -> usize = unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
+        unsafe { f(obj, sel_registerName(sel.as_ptr())) }
+    }
+
+    pub fn default_device() -> Option<GpuInfo> {
+        // SAFETY: a +1 MTLDevice (or nil, without a GPU); released below. `name` is an NSString
+        // owned by the device, copied out before the release.
+        unsafe {
+            let dev = MTLCreateSystemDefaultDevice();
+            if dev.is_null() {
+                return None;
+            }
+            let ns = send(dev, c"name") as *mut c_void;
+            let utf8 = if ns.is_null() { std::ptr::null() } else { send(ns, c"UTF8String") as *const c_char };
+            let name = if utf8.is_null() { "Apple GPU".to_string() } else { CStr::from_ptr(utf8).to_string_lossy().trim().to_string() };
+            let budget = send(dev, c"recommendedMaxWorkingSetSize") as u64;
+            let unified = send(dev, c"hasUnifiedMemory") & 0xff != 0;
+            send(dev, c"release");
+            Some(GpuInfo {
+                vendor: if name.starts_with("Apple") { Vendor::Apple } else { Vendor::Other },
+                name,
+                integrated: unified,
+                vram_mib: 0,
+                shared_mib: budget >> 20,
+                driver: None,
+                compute_cap: None,
+                source: "metal",
+                memory_estimated: false,
+                luid: None,
+            })
+        }
+    }
+}
+
+/// A sysctl that holds a string (`machdep.cpu.brand_string`) or an integer (`hw.memsize`), as bytes.
+#[cfg(target_os = "macos")]
+fn sysctl(name: &std::ffi::CStr) -> Option<Vec<u8>> {
+    let mut len = 0usize;
+    // SAFETY: the first call asks for the size; the second fills a buffer of that size.
+    unsafe {
+        if libc::sysctlbyname(name.as_ptr(), std::ptr::null_mut(), &mut len, std::ptr::null_mut(), 0) != 0 || len == 0 {
+            return None;
+        }
+        let mut buf = vec![0u8; len];
+        if libc::sysctlbyname(name.as_ptr(), buf.as_mut_ptr().cast(), &mut len, std::ptr::null_mut(), 0) != 0 {
+            return None;
+        }
+        buf.truncate(len);
+        Some(buf)
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn ram() -> Ram {
+    let total = sysctl(c"hw.memsize").and_then(|b| <[u8; 8]>::try_from(b.as_slice()).ok()).map(u64::from_ne_bytes).unwrap_or(0);
+    let available = std::process::Command::new("vm_stat").stdin(std::process::Stdio::null()).output().ok().map(|o| parse_vm_stat(&String::from_utf8_lossy(&o.stdout))).unwrap_or(0);
+    Ram { total_bytes: total, available_bytes: available.min(total) }
+}
+
+#[cfg(target_os = "macos")]
+async fn os_version() -> String {
+    match (run("sw_vers", &["-productVersion"]).await, run("sw_vers", &["-buildVersion"]).await) {
+        (Some(v), Some(b)) => format!("macOS {} ({})", v.trim(), b.trim()),
+        (Some(v), None) => format!("macOS {}", v.trim()),
+        _ => "macOS".into(),
+    }
+}
+
+#[cfg(target_os = "macos")]
+async fn cpu_name() -> Option<String> {
+    let b = sysctl(c"machdep.cpu.brand_string")?;
+    Some(String::from_utf8_lossy(&b).trim_end_matches('\0').trim().to_string()).filter(|s| !s.is_empty())
+}
+
+/// Memory macOS can hand out without swapping, from `vm_stat`: free, inactive and speculative pages.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn parse_vm_stat(text: &str) -> u64 {
+    // "Mach Virtual Memory Statistics: (page size of 16384 bytes)"
+    let page = text.lines().next().and_then(|l| l.split("page size of ").nth(1)).and_then(|r| r.split_whitespace().next()).and_then(|n| n.parse::<u64>().ok()).unwrap_or(4096);
+    let pages = |key: &str| text.lines().find(|l| l.starts_with(key)).and_then(|l| l.rsplit(':').next()).and_then(|v| v.trim().trim_end_matches('.').parse::<u64>().ok()).unwrap_or(0);
+    (pages("Pages free:") + pages("Pages inactive:") + pages("Pages speculative:")) * page
 }
 
 #[cfg(test)]
@@ -469,6 +598,27 @@ mod tests {
         assert_eq!(g.len(), 1);
         assert_eq!((g[0].vendor, g[0].integrated, g[0].name.as_str()), (Vendor::Amd, true, "AMD Radeon 780M (RADV PHOENIX)"));
         assert_eq!(g[0].driver.as_deref(), Some("Mesa 24.2.8"));
+    }
+
+    #[test]
+    fn parses_vm_stat() {
+        let text = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                               12345.\nPages active:                             200000.\nPages inactive:                           100000.\nPages speculative:                          5000.\nPages wired down:                         150000.\n";
+        assert_eq!(parse_vm_stat(text), (12345 + 100000 + 5000) * 16384);
+        assert_eq!(parse_vm_stat(""), 0);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn a_mac_lists_its_metal_gpu_with_a_budget() {
+        let hw = detect().await;
+        assert_eq!(hw.os, "macos");
+        assert!(hw.macos.as_deref().is_some_and(|v| v.split('.').next().unwrap().parse::<u32>().is_ok()), "{:?}", hw.macos);
+        assert!(hw.ram.total_bytes > 0 && hw.ram.available_bytes <= hw.ram.total_bytes);
+        // CI's Macs are virtual machines: their paravirtual GPU may report little or nothing.
+        if let Some(g) = hw.gpus.first() {
+            assert_eq!(g.source, "metal");
+            assert!(g.shared_mib <= hw.ram.total_bytes >> 20, "{g:?}");
+        }
     }
 
     #[test]

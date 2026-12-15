@@ -1,13 +1,15 @@
 #!/bin/sh
-# Dawnroom installer for Linux (x86_64). Per user, no sudo, no telemetry.
+# Dawnroom installer for Linux (x86_64) and macOS (Apple silicon). Per user, no sudo, no telemetry.
 #   curl -fsSL https://dawnroom.dawnlightlabs.com/install.sh | sh
 #   curl -fsSL https://dawnroom.dawnlightlabs.com/install.sh | sh -s -- --cli   (engine + CLI only)
 # It downloads the latest release from GitHub (DawnlightLabs/dawnroom), checks each file against the
 # release's SHA256SUMS, and installs:
 #   ~/.local/lib/dawnroom/        the engine (dawnroom) and its model list
 #   ~/.local/bin/dawnroom         a link to the engine, so `dawnroom` works in a terminal
-#   ~/.local/lib/dawnroom/Dawnroom.AppImage + a menu entry   (Studio; not with --cli)
-# Your models and images live in ~/.local/share/dawnroom and are never touched. Re-run to update.
+#   Linux: ~/.local/lib/dawnroom/Dawnroom.AppImage + a menu entry   (Studio; not with --cli)
+#   macOS: ~/Applications/Dawnroom.app                                (Studio; not with --cli)
+# Your models and images live in ~/.local/share/dawnroom (Linux) or ~/Library/Application Support/Dawnroom
+# (macOS) and are never touched. Re-run to update.
 set -eu
 
 RELEASES="${DAWNROOM_RELEASES:-https://api.github.com/repos/DawnlightLabs/dawnroom/releases/latest}"
@@ -18,8 +20,17 @@ CLI_ONLY=0
 
 fail() { echo "Dawnroom wasn't installed: $*" >&2; exit 1; }
 
-[ "$(uname -s)" = "Linux" ] || fail "this script is for Linux. On Windows, use install.ps1 or the installer from dawnroom.dawnlightlabs.com/download."
-[ "$(uname -m)" = "x86_64" ] || fail "only x86_64 is built so far ($(uname -m) isn't yet)."
+case "$(uname -s)" in
+  Linux)
+    OS=linux
+    [ "$(uname -m)" = "x86_64" ] || fail "on Linux only x86_64 is built so far ($(uname -m) isn't yet)." ;;
+  Darwin)
+    OS=macos
+    [ "$(uname -m)" = "arm64" ] || fail "on a Mac it needs Apple silicon (M1 or newer); this Mac has an Intel processor."
+    MACOS="$(sw_vers -productVersion)"
+    [ "${MACOS%%.*}" -ge 26 ] || fail "it needs macOS 26 or newer (this Mac has $MACOS). Update macOS in System Settings, General, Software Update." ;;
+  *) fail "this script is for Linux and macOS. On Windows, use install.ps1 or the installer from dawnroom.dawnlightlabs.com/download." ;;
+esac
 command -v curl >/dev/null || fail "curl is needed."
 if command -v sha256sum >/dev/null; then SHA="sha256sum"; elif command -v shasum >/dev/null; then SHA="shasum -a 256"; else fail "sha256sum is needed."; fi
 
@@ -44,8 +55,13 @@ get() { # get <file name>: download it and check it against SHA256SUMS
 u="$(url SHA256SUMS)"; [ -n "$u" ] || fail "the release has no SHA256SUMS."
 curl -fsSL "$u" -o "$TMP/SHA256SUMS" || fail "couldn't download SHA256SUMS."
 
-CLI_FILE="dawnroom-$VERSION-linux-x64.tar.gz"
-APP_FILE="Dawnroom_${VERSION}_amd64.AppImage"
+if [ "$OS" = macos ]; then
+  CLI_FILE="dawnroom-$VERSION-macos-arm64.tar.gz"
+  APP_FILE="Dawnroom_${VERSION}_aarch64.app.tar.gz"
+else
+  CLI_FILE="dawnroom-$VERSION-linux-x64.tar.gz"
+  APP_FILE="Dawnroom_${VERSION}_amd64.AppImage"
+fi
 get "$CLI_FILE"
 [ "$CLI_ONLY" = 1 ] || get "$APP_FILE"
 
@@ -60,7 +76,13 @@ mv -f "$LIB/dawnroom.new" "$LIB/dawnroom"
 rm -rf "$LIB/registry" && mv "$LIB/registry.new" "$LIB/registry"
 ln -sf "$LIB/dawnroom" "$BIN/dawnroom"
 
-if [ "$CLI_ONLY" = 0 ]; then
+if [ "$CLI_ONLY" = 0 ] && [ "$OS" = macos ]; then
+  # Studio, the engine inside it and its model list, as one app. A running Studio quits first.
+  osascript -e 'quit app "Dawnroom"' >/dev/null 2>&1 || true
+  mkdir -p "$TMP/app" "$HOME/Applications" && tar -xzf "$TMP/$APP_FILE" -C "$TMP/app" || fail "couldn't unpack $APP_FILE."
+  [ -d "$TMP/app/Dawnroom.app" ] || fail "$APP_FILE has no Dawnroom.app."
+  rm -rf "$HOME/Applications/Dawnroom.app" && mv "$TMP/app/Dawnroom.app" "$HOME/Applications/Dawnroom.app"
+elif [ "$CLI_ONLY" = 0 ]; then
   chmod +x "$TMP/$APP_FILE" && mv -f "$TMP/$APP_FILE" "$LIB/Dawnroom.AppImage"
   mkdir -p "$HOME/.local/share/applications"
   cat > "$HOME/.local/share/applications/dawnroom.desktop" <<EOF
@@ -75,6 +97,11 @@ EOF
 fi
 
 where="Run \`dawnroom\`"
-[ "$CLI_ONLY" = 0 ] && where="$where or open Dawnroom from your apps menu"
+if [ "$CLI_ONLY" = 0 ] && [ "$OS" = macos ]; then
+  where="$where or open Dawnroom from Applications in your home folder (Launchpad and Spotlight find it too)"
+elif [ "$CLI_ONLY" = 0 ]; then
+  where="$where or open Dawnroom from your apps menu"
+fi
 echo "Dawnroom $VERSION installed. $where."
-case ":$PATH:" in *":$BIN:"*) ;; *) echo "Add $BIN to your PATH first: echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.profile, then open a new terminal." ;; esac
+PROFILE='~/.profile'; [ "$OS" = macos ] && PROFILE='~/.zprofile'   # zsh, the Mac's shell, reads .zprofile
+case ":$PATH:" in *":$BIN:"*) ;; *) echo "Add $BIN to your PATH first: echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> $PROFILE, then open a new terminal." ;; esac
