@@ -1,6 +1,6 @@
 /** The product name, for Studio (the engine, site and Tauri config keep their own copies). */
 export const PRODUCT_NAME = 'Dawnroom';
-export const STUDIO_VERSION = '0.1.0';
+export const STUDIO_VERSION = '0.1.1';
 export const LICENCE = 'Apache-2.0';
 
 /** The site. Dev builds open the local site preview (`npm run preview` in site/, port 4322). */

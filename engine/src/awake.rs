@@ -1,10 +1,11 @@
-//! Keeps the computer from sleeping while something downloads (Windows).
+//! Keeps the computer from sleeping while something downloads (Windows and macOS).
 //!
 //! `SetThreadExecutionState` belongs to the thread that calls it and tokio moves tasks between
 //! threads, so one small dedicated thread owns the request: it holds
 //! `ES_CONTINUOUS | ES_SYSTEM_REQUIRED` while any `Awake` guard is alive and releases it when the
-//! last one drops. The display may still turn off. Linux: nothing in v0.1 (the retry covers a
-//! sleep); `hold` is a counter only.
+//! last one drops. The display may still turn off. macOS: the same thread runs `caffeinate -i`
+//! (idle sleep only) tied to this process, and stops it when the last guard drops. Linux: nothing
+//! yet (the retry covers a sleep); `hold` is a counter only.
 
 use std::sync::{Condvar, Mutex, OnceLock};
 
@@ -57,7 +58,26 @@ fn set(on: bool) {
     unsafe { SetThreadExecutionState(flags) };
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn set(on: bool) {
+    static CAFFEINATE: Mutex<Option<std::process::Child>> = Mutex::new(None);
+    let mut held = CAFFEINATE.lock().unwrap();
+    if let Some(mut c) = held.take() {
+        let _ = c.kill();
+        let _ = c.wait();
+    }
+    if on {
+        // `-w <pid>`: it also ends by itself if the engine dies.
+        let pid = std::process::id().to_string();
+        let spawned = std::process::Command::new("caffeinate").args(["-i", "-w", &pid]).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
+        match spawned {
+            Ok(c) => *held = Some(c),
+            Err(e) => eprintln!("[engine] couldn't keep the Mac awake ({e}); a sleep pauses the download"),
+        }
+    }
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
 fn set(_on: bool) {}
 
 #[cfg(test)]

@@ -4,6 +4,7 @@ import { BIN, PRODUCT_NAME } from '../../config';
 const where = [
   ['Windows', '%LOCALAPPDATA%\\Dawnroom', '%APPDATA%\\Dawnroom\\config.toml'],
   ['Linux', '~/.local/share/dawnroom', '~/.config/dawnroom/config.toml'],
+  ['macOS', '~/Library/Application Support/Dawnroom', '~/.config/dawnroom/config.toml'],
 ];
 const cache = [
   ['Cleared', 'Thumbnails, old logs, image runtimes older than the last two, leftover unpacked files, Studio’s web cache'],
@@ -38,5 +39,5 @@ const cache = [
   <p>A download that stopped (cancelled, a dropped connection, a restart) keeps what it has and is listed here and in Models. <strong>Resume</strong> continues from where it stopped; <strong>Discard</strong> deletes it after asking. From the CLI: <code>{BIN} storage delete-partial --all</code> (or one file name) and <code>{BIN} storage clear-cache</code>; both ask first, and <code>{BIN} storage</code> shows what is there.</p>
 
   <h2 id="uninstall">Uninstalling</h2>
-  <p>The Windows uninstaller asks <em>Keep your models and images?</em> and keeps them unless you say No, in which case it deletes the data folder too (only if it holds {PRODUCT_NAME}'s history file, so it can't remove a folder that isn't ours). Without a prompt, <code>uninstall.exe /S</code> keeps them and <code>/S /DELETEDATA</code> deletes them. Linux packages don't touch the data folder; delete it yourself to remove everything.</p>
+  <p>The Windows uninstaller asks <em>Keep your models and images?</em> and keeps them unless you say No, in which case it deletes the data folder too (only if it holds {PRODUCT_NAME}'s history file, so it can't remove a folder that isn't ours). Without a prompt, <code>uninstall.exe /S</code> keeps them and <code>/S /DELETEDATA</code> deletes them. Linux packages and the Mac app don't touch the data folder; delete it yourself to remove everything.</p>
 </DocsLayout>

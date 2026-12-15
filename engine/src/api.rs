@@ -165,7 +165,7 @@ fn status_for(code: &str) -> StatusCode {
         "no_model_for_task" => StatusCode::CONFLICT,
         "not_found" => StatusCode::NOT_FOUND,
         "model_not_installed" | "model_not_ready" | "model_busy" | "already_finished" | "not_pulling" | "needs_more_memory" | "moving" | "busy" | "licence_not_accepted" => StatusCode::CONFLICT,
-        "no_gpu" | "shutting_down" | "driver_too_old" | "glibc_too_old" | "no_driver" | "unsupported_os" | "no_runtime" => StatusCode::SERVICE_UNAVAILABLE,
+        "no_gpu" | "shutting_down" | "driver_too_old" | "glibc_too_old" | "macos_too_old" | "no_driver" | "unsupported_os" | "no_runtime" => StatusCode::SERVICE_UNAVAILABLE,
         "not_enough_space" => StatusCode::INSUFFICIENT_STORAGE,
         _ => StatusCode::INTERNAL_SERVER_ERROR,
     }
@@ -973,7 +973,7 @@ pub async fn hardware_report(hw: &crate::hardware::Hardware, rt: &crate::runtime
             "min_driver": m.min_driver,
         })
     });
-    json!({
+    let mut report = json!({
         "os": hw.os, "os_version": hw.os_version, "cpu": hw.cpu,
         "gpus": hw.gpus, "ram": hw.ram,
         "choice": rt.choice,
@@ -983,7 +983,14 @@ pub async fn hardware_report(hw: &crate::hardware::Hardware, rt: &crate::runtime
         "runtime_sees_gpu": rt.sees_gpu().await,
         "disk": { "path": plain(data_dir), "space": crate::disk::space(data_dir) },
         "simulated": hw.simulated,
-    })
+    });
+    // The system versions a runtime build may need, only on the system that has one.
+    for (key, v) in [("glibc", &hw.glibc), ("macos", &hw.macos)] {
+        if let Some(v) = v {
+            report[key] = json!(v);
+        }
+    }
+    report
 }
 
 async fn hardware(State(s): S) -> Response {

@@ -8,13 +8,20 @@ import { PRODUCT_NAME, BIN } from '../config';
 interface Version { v: string; name: string; status: string; summary: string; items: string[] }
 const versions: Version[] = [
   {
-    v: 'v0.1', name: 'Launch', status: 'In development', summary: 'Text to image on your own computer.',
+    v: 'v0.1', name: 'Launch', status: 'Released', summary: 'Text to image on your own computer.',
     items: [
       'Windows with NVIDIA through CUDA (tested), AMD Radeon and Intel Arc through Vulkan (experimental)',
       'Linux x86_64 through Vulkan (experimental)',
       `Studio, the ${BIN} CLI, an MCP server for agents, this site and installers`,
       'Finds your graphics card, whatever the maker, and picks the right runtime',
-      'Not on Mac yet',
+    ],
+  },
+  {
+    v: 'v0.1.1', name: 'Mac', status: 'Next', summary: 'The same Dawnroom on a Mac.',
+    items: [
+      'Apple silicon (M1 and newer) through Metal, experimental; macOS 26 or newer',
+      'Studio as a Mac app, the CLI and the MCP server, and the one-command install',
+      'Fit checked against the share of unified memory macOS gives the GPU',
     ],
   },
   {
@@ -56,7 +63,7 @@ const versions: Version[] = [
 ];
 
 const tracks: { name: string; text: string }[] = [
-  { name: 'Mac', text: 'Apple silicon through MLX, after v0.1. It needs testing on a Mac with enough memory first.' },
+  { name: 'More of the Mac', text: 'A notarized app, times measured on Apple silicon, and older macOS versions once the runtime is built for them.' },
   { name: 'Testing on more hardware', text: `Issue forms for reporting what works, ${BIN} doctor to check a setup, and ${BIN} bench to measure one. Measurements anyone can contribute, so “tested on” grows beyond our own machine.` },
   { name: 'More models', text: 'Including models for big GPUs and unified-memory machines, each with an honest fit badge.' },
   { name: 'More of Linux', text: 'Linux with CUDA, AMD and Intel Arc through ROCm, Linux on ARM64 (NVIDIA DGX Spark), and a first run with no GPU through your own cloud key.' },

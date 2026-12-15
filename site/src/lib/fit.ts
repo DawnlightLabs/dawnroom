@@ -117,7 +117,7 @@ function fitMeasured(m: FitModel, d: Device, gb: number, ramGb?: number): Fit {
       secs,
     };
   if (d.supported === 'experimental')
-    return { verdict: 'experimental', label: 'Fits · experimental', help: 'Runs through Vulkan, which is experimental in this version.' };
+    return { verdict: 'experimental', label: 'Fits · experimental', help: `Runs through ${d.vendor === 'apple' ? 'Metal' : 'Vulkan'}, which is experimental in this version.` };
   return { verdict: 'later', label: 'Fits · support planned', help: d.notes };
 }
 

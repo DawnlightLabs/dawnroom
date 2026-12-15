@@ -110,7 +110,7 @@ fn markdown(r: &Value) -> String {
             gib(g["vram_mib"].as_u64().unwrap_or(0))
         };
         let mark = if chosen == Some(i as u64) { " **(used)**" } else { "" };
-        out.push(format!("| {}{mark} | {} | {mem} | {} | {} |", s(&g["name"]), s(&g["vendor"]), g["driver"].as_str().unwrap_or("not found"), if integrated { "integrated" } else { "discrete" }));
+        out.push(format!("| {}{mark} | {} | {mem} | {} | {} |", s(&g["name"]), s(&g["vendor"]), g["driver"].as_str().unwrap_or(if g["vendor"] == "apple" { "part of macOS" } else { "not found" }), if integrated { "integrated" } else { "discrete" }));
     }
     if h["gpus"].as_array().is_none_or(|a| a.is_empty()) {
         out.push("| none found | | | | |".into());

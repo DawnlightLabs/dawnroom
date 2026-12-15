@@ -24,7 +24,7 @@ cd site && npm ci && npm run build                        # also checks every in
 
 The engine listens on `127.0.0.1:8420` by default. Studio in a browser only works from `http://localhost:5173`
 (the engine allows that origin). For a release build of Studio, copy the engine to
-`studio/src-tauri/binaries/dawnroom-<target triple>` first. CI is `.github/workflows/ci.yml`; releases are built by
+`studio/src-tauri/binaries/dawnroom-<target triple>` first (`dawnroom-aarch64-apple-darwin` on a Mac, then `npx tauri build --bundles app,dmg`). CI is `.github/workflows/ci.yml`; releases are built by
 `.github/workflows/release.yml` on a `v*` tag.
 
 ## Conventions
@@ -41,4 +41,4 @@ The engine listens on `127.0.0.1:8420` by default. Studio in a browser only work
 
 ## Platforms
 
-Windows (NVIDIA via CUDA; AMD, Intel Arc and built-in graphics via Vulkan, experimental) and Linux x86_64 (Vulkan, experimental; the pinned Linux runtime needs glibc 2.43 or newer). macOS is not in v0.1.
+Windows (NVIDIA via CUDA; AMD, Intel Arc and built-in graphics via Vulkan, experimental), Linux x86_64 (Vulkan, experimental; the pinned Linux runtime needs glibc 2.43 or newer) and, from v0.1.1, macOS on Apple silicon (Metal, experimental; the pinned Mac runtime needs macOS 26 or newer, so Studio's bundle asks for it too). Intel Macs aren't supported. The Mac app is ad-hoc signed, not notarized, unless the release has the Apple secrets.

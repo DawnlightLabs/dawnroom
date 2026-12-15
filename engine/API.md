@@ -51,7 +51,8 @@ Every engine endpoint (except the OpenAI one) fails with the same shape:
 | `unsupported_media_type` | 415 | POST without `Content-Type: application/json` |
 | `no_gpu` | 503 | no usable GPU found (see `GET /api/hardware`) |
 | `driver_too_old`, `no_driver` | 503 | the NVIDIA driver is older than the CUDA runtime needs, or isn't answering; `error` ends with the driver page link |
-| `unsupported_os`, `no_runtime` | 503 | there's no runtime for this OS (macOS in v0.1) |
+| `unsupported_os`, `no_runtime` | 503 | there's no runtime for this OS (Windows, Linux x86_64 and macOS on Apple silicon have one) |
+| `glibc_too_old`, `macos_too_old` | 503 | the system is older than the runtime build needs (glibc 2.43 on Linux, macOS 26 on a Mac); nothing is downloaded |
 | `not_enough_space` | 507 | a download (model and/or runtime) won't fit; `error` gives both numbers |
 | `checksum_mismatch`, `download_failed`, `download_refused`, `network_intercepted`, `disk_full`, `disk_error`, `runtime_broken` | 500 | a runtime install failed (same codes as pulls, see Downloads) |
 | anything else | 500 | e.g. `db_error`, `file_missing` (410) |
@@ -557,7 +558,7 @@ gate can be a preset (the engine refuses to start otherwise).
 ### `GET /api/info`
 
 ```json
-{ "name": "Dawnroom", "version": "0.1.0", "port": 8420,
+{ "name": "Dawnroom", "version": "0.1.1", "port": 8420,
   "exe": "C:\…\dawnroom.exe",
   "data_dir": "…", "models_dir": "…", "outputs_dir": "…", "logs_dir": "…",
   "models_bytes": 21103664506, "outputs_bytes": 39412213 }
@@ -568,7 +569,7 @@ poll it). `exe` is the running executable: the path an agent's MCP config should
 
 ### `GET /api/health`
 
-`{ "name": "Dawnroom", "version": "0.1.0", "backend": "ready", "model": "z-image-turbo", "busy": false, "gpu": { …live nvidia-smi… }, "runtime": "windows-cuda12", "runtime_ready": true }`
+`{ "name": "Dawnroom", "version": "0.1.1", "backend": "ready", "model": "z-image-turbo", "busy": false, "gpu": { …live nvidia-smi… }, "runtime": "windows-cuda12", "runtime_ready": true }`
 
 `backend`: `stopped` | `loading` | `ready` | `busy`. `model` is the loaded model or `null`. `gpu` is live
 nvidia-smi (`null` without an NVIDIA driver). `runtime` is the build this machine uses; `runtime_ready` says
@@ -608,14 +609,20 @@ Detected once at start (RAM availability is read per request). `dawnroom doctor`
 
 - `gpus`: every adapter. Windows lists them with DXGI (NVIDIA numbers come from nvidia-smi); Linux uses
   nvidia-smi, `vulkaninfo --summary` and `/sys/class/drm` (amdgpu VRAM + GTT; an Intel iGPU's budget is a
-  guess of half the RAM, marked `memory_estimated: true`). `integrated`: little or no dedicated memory;
-  its real budget is `vram_mib + shared_mib` (DXGI's SharedSystemMemory, about half of RAM).
+  guess of half the RAM, marked `memory_estimated: true`). A Mac lists its Apple silicon GPU from Metal
+  (`vendor: "apple"`, `source: "metal"`, `integrated: true`): `shared_mib` is Metal's
+  `recommendedMaxWorkingSetSize`, the part of unified memory the GPU may use. `integrated`: little or no
+  dedicated memory; its real budget is `vram_mib + shared_mib` (DXGI's SharedSystemMemory, about half of RAM).
+  `glibc` (Linux) and `macos` (a Mac, e.g. `"26.2"`) are there only on that system.
 - `choice`: discrete before integrated, then NVIDIA, then most memory. NVIDIA on Windows → `windows-cuda12`;
-  AMD, Intel, integrated graphics, NVIDIA on Linux and NVIDIA older than compute 6.1 → Vulkan (`experimental: true`).
+  AMD, Intel, integrated graphics, NVIDIA on Linux and NVIDIA older than compute 6.1 → Vulkan (`experimental: true`);
+  Apple silicon → `macos-metal` (`experimental: true`).
   `status`: `ok` | `driver_too_old` (NVIDIA driver below the runtime's `min_driver`) | `no_driver` (an NVIDIA
-  card, but nvidia-smi doesn't answer) | `no_gpu` | `unsupported_os`. When it isn't `ok`, `message` says what to
-  do and `link` is the vendor's driver page. Jobs are refused with that code; pulls still work.
+  card, but nvidia-smi doesn't answer) | `no_gpu` | `unsupported_os` | `glibc_too_old` (below the runtime's
+  `min_glibc`) | `macos_too_old` (below the runtime's `min_macos`). When it isn't `ok`, `message` says what to
+  do and `link`, if any, is the vendor's driver page. Jobs are refused with that code; pulls still work.
 - `devices`: what the installed runtime itself can use (`sd-cli --list-devices`); empty until it's installed.
+  `CPU`, `BLAS` (Accelerate, on a Mac) and `RPC…` aren't GPUs.
   With more than one GPU listed (Vulkan on a hybrid laptop), the engine starts sd-server with
   `--backend <device>` for the chosen GPU. `runtime_sees_gpu: false` usually means the graphics driver is too old.
 
@@ -690,7 +697,8 @@ is that model.
 
 ### `GET /api/storage/drives`
 
-Fixed drives (no removable, network or optical ones) for first run's "Where models live":
+Fixed drives (no removable, network or optical ones) for first run's "Where models live". On a Mac:
+the startup disk (`/`, label `Startup disk`) and the local, writable disks Finder shows under `/Volumes`:
 
 ```json
 { "data_dir": "C:\Users\me\AppData\Local\Dawnroom",

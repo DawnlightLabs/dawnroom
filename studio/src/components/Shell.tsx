@@ -6,19 +6,22 @@ import { cancelPull, go, pullModels, useApp, type Page } from '../app/state';
 import { PRODUCT_NAME } from '../config';
 import { bytes, eta, isRuntimeStep, pausedLabel, pullTotals, runtimeStepLabel, shortGpu, waitLabel } from '../lib/format';
 import { appWindow, inTauri, quitApp } from '../lib/tauri';
+import { isMac, TRAY } from '../lib/platform';
 import { cancelClose, closeNoted, requestClose, restartBlocker, restartToUpdate, useBg } from '../lib/background';
 import { MARK, MARK_BODY, MARK_GEOM } from '../lib/brand';
 import { Button, cx, Icon, Lockup, Mark, Progress as ProgressBar, StatusDot, useNow, Wordmark, type IconName } from './ui';
 
 export function TitleBar() {
+  // The Mac app keeps the system's own window buttons, top left, over this bar (titleBarStyle Overlay).
+  const macButtons = inTauri && isMac;
   return (
-    <div data-tauri-drag-region className="flex h-9 flex-none items-center justify-between border-b border-line pl-3.5">
+    <div data-tauri-drag-region className={cx('flex h-9 flex-none items-center justify-between border-b border-line', macButtons ? 'pl-[78px]' : 'pl-3.5')}>
       <div data-tauri-drag-region className="pointer-events-none flex items-center text-text" title={PRODUCT_NAME}>
         <Lockup cap={9} />
       </div>
       <div className="flex h-full items-center">
         <UpdateLink />
-        {inTauri && (
+        {inTauri && !isMac && (
           <div className="flex h-full text-muted">
             <WindowButton label="Minimise" onClick={appWindow.minimize} path="M0 5H10" />
             <WindowButton label="Maximise" onClick={appWindow.toggleMaximize} path="M.5.5h9v9h-9z" />
@@ -43,7 +46,7 @@ function UpdateLink() {
       {installing ? (
         <span>Restarting…</span>
       ) : wait ? (
-        <span title="It also installs the next time you quit from the tray.">restart {wait}</span>
+        <span title={`It also installs the next time you quit from the ${TRAY}.`}>restart {wait}</span>
       ) : (
         <button type="button" onClick={() => void restartToUpdate()} className="rounded-[4px] text-text underline underline-offset-2 hover:text-text">
           Restart to update
@@ -66,13 +69,13 @@ export function CloseNote() {
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-end p-5" onClick={cancelClose}>
       <div role="dialog" aria-label="Dawnroom keeps running" onClick={(e) => e.stopPropagation()} className="enter flex w-[360px] flex-col gap-4 rounded-card border border-line-strong bg-surface p-5 shadow-[0_18px_48px_rgb(0_0_0/0.3)]">
-        <p className="m-0 text-[13.5px] leading-snug text-text">{PRODUCT_NAME} keeps running in the tray, so downloads and agents carry on. Quit it from the tray icon.</p>
+        <p className="m-0 text-[13.5px] leading-snug text-text">{PRODUCT_NAME} keeps running in the {TRAY}, so downloads and agents carry on. Quit it from the {TRAY} icon.</p>
         <div className="flex justify-end gap-2">
           <Button size="sm" onClick={() => (closeNoted(false), void quitApp())}>
             Quit {PRODUCT_NAME}
           </Button>
           <Button size="sm" variant="solid" autoFocus onClick={() => closeNoted(true)}>
-            Hide to tray
+            Hide to {TRAY}
           </Button>
         </div>
       </div>

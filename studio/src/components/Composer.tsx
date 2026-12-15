@@ -11,6 +11,7 @@ import { TASKS } from '../lib/models';
 import { AttachButton, Attachments, imageFrom } from './InputWells';
 import { AutoReasonLine, ModelSwitcher, modelFacts } from './ModelSwitcher';
 import { cx, IconButton, Segmented } from './ui';
+import { MOD_KEY } from '../lib/platform';
 
 /** A little outline of the frame shape, like the canvas's aspect chips. */
 function AspectGlyph({ a }: { a: Aspect }) {
@@ -154,7 +155,7 @@ export function DevelopButton({ ready, developing, label = 'Develop' }: { ready:
       className={cx('flex h-9 flex-none items-center gap-2.5 rounded-card px-4 text-[14px] font-semibold whitespace-nowrap transition-[filter]', ready ? 'bg-safelight text-bg hover:brightness-110' : 'border border-line bg-surface text-muted')}
     >
       {label}
-      <span className="edge text-[10.5px] font-normal opacity-70">Ctrl ↵</span>
+      <span className="edge text-[10.5px] font-normal opacity-70">{MOD_KEY} ↵</span>
     </button>
   );
 }

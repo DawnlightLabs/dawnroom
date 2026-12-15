@@ -103,16 +103,28 @@ fn rotate_log(path: &std::path::Path, max: u64, keep: u32) {
     let _ = std::fs::rename(path, numbered(1));
 }
 
-/// WebView2's rebuildable caches (Windows). Not localStorage, which holds Studio's settings.
+/// The web view's rebuildable caches: WebView2's on Windows, WKWebView's `~/Library/Caches/<id>` on
+/// a Mac. Not localStorage (`~/Library/WebKit/<id>` on a Mac), which holds Studio's settings.
 fn web_cache_dirs() -> Vec<PathBuf> {
+    if cfg!(target_os = "macos") {
+        return home().map(|h| vec![h.join("Library").join("Caches").join(IDENTIFIER)]).unwrap_or_default();
+    }
     let Some(base) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) else { return vec![] };
     let profile = base.join(IDENTIFIER).join("EBWebView").join("Default");
     ["Cache", "Code Cache", "GPUCache"].iter().map(|d| profile.join(d)).collect()
 }
 
 const IDENTIFIER: &str = "com.dawnlightlabs.dawnroom";
-/// Asks the next start to clear the web cache (WebView2 holds it open while Studio runs).
+
+fn home() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(PathBuf::from)
+}
+
+/// Asks the next start to clear the web cache (the web view holds it open while Studio runs).
 fn clear_marker() -> Option<PathBuf> {
+    if cfg!(target_os = "macos") {
+        return home().map(|h| h.join("Library").join("Application Support").join(IDENTIFIER).join("clear-web-cache"));
+    }
     std::env::var_os("LOCALAPPDATA").map(|b| PathBuf::from(b).join(IDENTIFIER).join("clear-web-cache"))
 }
 
@@ -135,6 +147,9 @@ fn web_cache_info() -> (u64, bool) {
 #[tauri::command]
 fn clear_web_cache() -> Result<(), String> {
     let m = clear_marker().ok_or("No app data folder.")?;
+    if let Some(dir) = m.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
     std::fs::write(&m, b"").map_err(|e| e.to_string())
 }
 
@@ -182,6 +197,19 @@ pub fn run() {
             updates::update_ready,
             updates::update_install
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Studio");
+        .build(tauri::generate_context!())
+        .expect("error while building Studio")
+        .run(|_app, _event| {
+            // A Mac app lives on in the Dock: clicking it brings the window back, and ⌘Q (or Quit
+            // in the Dock) quits like the menu bar's Quit, so the engine stops and frees the GPU.
+            #[cfg(target_os = "macos")]
+            match _event {
+                tauri::RunEvent::Reopen { .. } => tray::show(_app),
+                tauri::RunEvent::ExitRequested { api, code: None, .. } if !QUITTING.load(std::sync::atomic::Ordering::SeqCst) => {
+                    api.prevent_exit();
+                    tray::quit(_app);
+                }
+                _ => {}
+            }
+        });
 }
