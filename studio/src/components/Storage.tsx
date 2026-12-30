@@ -7,6 +7,8 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Model, StorageReport } from '../api/types';
 import { api, loadInfo, useApp } from '../app/state';
 import { bytes } from '../lib/format';
+import { move, moveSeen, moveStarted } from '../lib/move';
+import { useStore } from '../lib/store';
 import { clearWebCache, inTauri, pickFolder, reveal, webCacheInfo } from '../lib/tauri';
 import { Button, ConfirmButton, cx, HowLink, Notice, Progress } from './ui';
 
@@ -37,6 +39,9 @@ function ago(ms: number | null): string {
   return `used ${Math.round(min / 1440)} days ago`;
 }
 
+/** The page is built again after the engine restarts, so it starts at the top and the note is at the bottom. */
+const intoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' });
+
 export function StorageSection() {
   const models = useApp((s) => s.models);
   const [r, setR] = useState<StorageReport | null>(null);
@@ -44,11 +49,14 @@ export function StorageSection() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [moveTo, setMoveTo] = useState('');
-  const [moving, setMoving] = useState(false);
+  const moving = useStore(move, (s) => s.from !== null);
+  const moved = useStore(move, (s) => s.moved);
 
   const load = useCallback(async () => {
     try {
-      setR(await api.storage());
+      const report = await api.storage();
+      setR(report);
+      moveSeen(report.data_dir); // the page may be back after the engine restarted on the new folder
       setWeb(await webCacheInfo());
       setError(null);
     } catch (e) {
@@ -60,32 +68,22 @@ export function StorageSection() {
   // While a move runs: follow it, then wait for the engine to come back on the new folder.
   useEffect(() => {
     if (!moving) return;
-    const from = r?.data_dir;
     const t = setInterval(async () => {
       try {
         const p = await api.moveStatus();
         setR((old) => (old ? { ...old, move: p } : old));
-        if (p.state === 'failed') {
-          setMoving(false);
-          setError(p.error ?? 'The move failed. The old folder was not touched.');
-        }
-      } catch {
-        // The engine is restarting; keep polling until it answers from the new folder.
-      }
-      try {
-        const info = await api.info();
-        if (from && info.data_dir !== from) {
-          setMoving(false);
-          setDone(`Moved. The data folder is now ${info.data_dir}.`);
+        const problem = moveSeen((await api.info()).data_dir, p);
+        if (problem) setError(problem);
+        if (move.get().moved) {
           void loadInfo();
           void load();
         }
       } catch {
-        /* still restarting */
+        // The engine is restarting; keep asking until it answers from the new folder.
       }
     }, 700);
     return () => clearInterval(t);
-  }, [moving, r?.data_dir, load]);
+  }, [moving, load]);
 
   if (!r) return <p className="m-0 text-[13px] text-muted">{error ?? 'Reading the data folder…'}</p>;
 
@@ -114,7 +112,7 @@ export function StorageSection() {
     try {
       const p = await api.startMove(to);
       setR({ ...r, move: p });
-      setMoving(true);
+      moveStarted(r.data_dir);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -124,7 +122,6 @@ export function StorageSection() {
     if (picked) setMoveTo(picked);
   };
   const m = r.move;
-  const busyMove = moving && m.state !== 'failed';
 
   return (
     <div className="flex flex-col gap-4" data-storage>
@@ -248,7 +245,7 @@ export function StorageSection() {
           <HowLink href={DOCS.move} className="text-[11.5px]" />
         </div>
         <p className="m-0 text-[12.5px] leading-snug text-muted">Copies everything ({bytes(r.usage.total)}) to an empty folder, checks it, switches over and deletes the old copy. Wait for images and downloads to finish first.</p>
-        {busyMove ? (
+        {moving ? (
           <div className="flex flex-col gap-1.5">
             <Progress value={m.total ? m.bytes / m.total : 0} label="Moving the data folder" className="dawn-bar" />
             <span className="edge text-muted">{m.state === 'restarting' || m.state === 'switching' ? 'Switching over; the engine restarts on the new folder…' : `${m.state === 'verifying' ? 'Checking' : 'Copying'} · ${bytes(m.bytes)} of ${bytes(m.total)}`}</span>
@@ -275,6 +272,11 @@ export function StorageSection() {
 
       {error && <Notice>{error}</Notice>}
       {done && <Notice tone="info">{done}</Notice>}
+      {moved && (
+        <div ref={intoView}>
+          <Notice tone="info">Moved. The data folder is now {moved}.</Notice>
+        </div>
+      )}
     </div>
   );
 }
