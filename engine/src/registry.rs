@@ -28,7 +28,7 @@ pub struct Manifest {
     pub name: String,
     pub tagline: String,
     pub tags: Vec<String>,
-    /// The runtime it needs, e.g. `sd-cpp@master-1086-465adf3` (see `registry/runtimes/`).
+    /// The runtime it needs, e.g. `sd-cpp@master-1307-0a45f1e` (see `registry/runtimes/`).
     pub backend: String,
     /// The official repo (the mirrors actually downloaded are in `files`).
     pub original: Option<String>,

@@ -61,7 +61,7 @@ pub struct Event {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum EventKind {
     Started,
-    Progress { stage: String, step: Option<u32>, total: Option<u32> },
+    Progress(Progress),
     Preview { step: u32, total: u32, b64_png: String },
     // Boxed: a job record is much bigger than the other events.
     Finished { job: Box<JobRecord> },
@@ -352,7 +352,7 @@ impl Engine {
             tokio::select! {
                 r = &mut done => break r.ok(),
                 ev = events.recv() => match ev {
-                    Ok(Event { job_id, kind: EventKind::Progress { stage, step, total } }) if job_id == job.id => on(stage, step, total),
+                    Ok(Event { job_id, kind: EventKind::Progress(p) }) if job_id == job.id => on(p.stage, p.step, p.total),
                     Err(broadcast::error::RecvError::Closed) => break (&mut done).await.ok(),
                     _ => {}
                 },
@@ -454,14 +454,15 @@ impl Engine {
                 let lite = Progress { preview: None, ..pr };
                 let changed = self.live.lock().unwrap().insert(id.clone(), lite.clone()).as_ref() != Some(&lite);
                 if changed {
-                    self.emit(&id, EventKind::Progress { stage: lite.stage, step: lite.step, total: lite.total });
+                    self.emit(&id, EventKind::Progress(lite));
                 }
             };
-            // The runtime is normally installed by the pull; this covers a runtime change since.
+            // The runtime is normally installed by the pull; this covers a runtime change since (an
+            // update of Dawnroom that pins a newer one), so it says how big the download is.
             let launch = self
                 .models
                 .runtimes
-                .ensure(&p.req.cancel, &|_| on_progress(Progress { stage: "installing_runtime".into(), step: None, total: None, preview: None }))
+                .ensure(&p.req.cancel, &|s| on_progress(Progress { bytes: Some(s.done_bytes), total_bytes: Some(s.all_bytes), ..Progress::at("installing_runtime") }))
                 .await;
             let result = match launch {
                 Ok(l) => {
@@ -586,7 +587,7 @@ mod tests {
     impl Backend for FakeBackend {
         async fn generate(&self, req: &GenRequest, progress: &(dyn Fn(Progress) + Send + Sync)) -> Result<Vec<u8>, BackendError> {
             *self.stopped.lock().unwrap() = false;
-            progress(Progress { stage: "sampling".into(), step: Some(1), total: Some(2), preview: None });
+            progress(Progress { step: Some(1), total: Some(2), ..Progress::at("sampling") });
             tokio::time::sleep(Duration::from_millis(20)).await;
             self.order.lock().unwrap().push(req.prompt.clone());
             if req.cancel.load(Ordering::SeqCst) {
@@ -620,11 +621,14 @@ mod tests {
 
     /// The real registry, with every file pretended verified.
     fn engine(fake: Arc<FakeBackend>, idle: Duration) -> Arc<Engine> {
+        engine_on(fake, idle, Arc::new(crate::runtimes::Runtimes::fixed(&std::env::temp_dir(), "sd-server.exe".into())))
+    }
+
+    fn engine_on(fake: Arc<FakeBackend>, idle: Duration, rt: Arc<crate::runtimes::Runtimes>) -> Arc<Engine> {
         let dir = std::env::temp_dir().join(format!("engine-test-{}", uuid::Uuid::new_v4()));
         let reg = Registry::load_dir(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("registry")).unwrap();
         let db = Arc::new(Db::open_in_memory().unwrap());
         let gpu = Gpu { name: "test".into(), vram_total_mib: 8151, vram_used_mib: 0 };
-        let rt = Arc::new(crate::runtimes::Runtimes::fixed(&dir, "sd-server.exe".into()));
         let machine = crate::fit::Machine { gpu_mib: gpu.vram_total_mib, integrated: false, ram_total_mib: 24 * 1024 };
         let models = Models::new(reg, Some(gpu), Some(machine), dir.join("models"), db.clone(), "http://unused", rt);
         models.pretend_all_verified();
@@ -655,6 +659,32 @@ mod tests {
         assert_eq!(e.db.list_images(10, 0, None, false).unwrap().1, 0, "test images aren't in the Library");
         crate::custom::save_test(&e.models, &m.id, TestResult { ok: true, ..t }).unwrap();
         assert_eq!(e.submit(job).unwrap().0.model, m.id, "ready after a passed test");
+    }
+
+    /// Someone updates Dawnroom: their model is here, the runtime it now needs isn't. The next job fetches
+    /// it, says how big it is, and keeps the old one.
+    #[tokio::test]
+    async fn the_first_job_after_an_update_installs_the_new_runtime_and_shows_its_size() {
+        let up = crate::runtimes::tests::after_an_update();
+        assert!(!up.runtimes.ready());
+        assert_eq!(up.runtimes.active_needed_bytes(), up.size + 10, "zip + unpacked: what the models list says before it starts");
+        let e = engine_on(Arc::new(FakeBackend::default()), Duration::from_secs(60), Arc::new(up.runtimes));
+        let mut events = e.events.subscribe();
+        let (job, rx) = e.submit(ImageParams { model: Some("z-image-turbo:q4".into()), ..params("x") }).unwrap();
+        assert_eq!(rx.await.unwrap().status, "completed");
+        let mut seen = vec![];
+        while let Ok(ev) = events.try_recv() {
+            if let EventKind::Progress(p) = ev.kind {
+                seen.push((p.stage, p.bytes, p.total_bytes));
+            }
+        }
+        let install: Vec<_> = seen.iter().filter(|(stage, ..)| stage == "installing_runtime").collect();
+        assert!(!install.is_empty() && install.iter().all(|(_, bytes, total)| *bytes <= Some(up.size) && *total == Some(up.size)), "job {}: {seen:?}", job.id);
+        assert_eq!(seen.last().unwrap(), &("sampling".to_string(), None, None));
+        let mut left: Vec<String> = e.models.runtimes.installed().into_iter().map(|(id, _)| id).collect();
+        left.sort();
+        assert_eq!(left, ["rt-new", "rt-old"], "current + previous; the oldest is gone");
+        let _ = std::fs::remove_dir_all(&up.data);
     }
 
     #[test]

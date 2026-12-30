@@ -75,7 +75,7 @@ export interface Manifest {
   tags?: string[];
   /** Missing = generate only. */
   tasks?: Task[];
-  /** The runtime it needs (registry/runtimes/), e.g. sd-cpp@master-1086-465adf3. */
+  /** The runtime it needs (registry/runtimes/), e.g. sd-cpp@master-1307-0a45f1e. */
   backend: string;
   /** The official repo; files come from the mirrors named in `files`. */
   original?: string;

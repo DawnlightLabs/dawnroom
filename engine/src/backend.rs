@@ -51,16 +51,29 @@ pub struct ModelSpec {
     pub args: Vec<String>,
 }
 
-/// Stage + step, straight from the backend. Stages: starting, switching_model, conditioning,
-/// sampling (step n of total), vae_decode, encoding. No fake overall percentage.
-#[derive(Debug, Clone, Serialize, PartialEq)]
+/// Where a job is. Stages: installing_runtime (bytes of total_bytes), starting, switching_model,
+/// conditioning, vae_encode, sampling (step n of total), vae_decode, encoding. No fake overall
+/// percentage.
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
 pub struct Progress {
     pub stage: String,
     pub step: Option<u32>,
     pub total: Option<u32>,
+    /// The runtime's download: only set while installing_runtime.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total_bytes: Option<u64>,
     /// Only set when a new preview frame arrives.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preview: Option<Preview>,
+}
+
+impl Progress {
+    /// A stage with nothing to count.
+    pub fn at(stage: &str) -> Self {
+        Self { stage: stage.into(), ..Default::default() }
+    }
 }
 
 /// A step preview frame. Its step can run ahead of `Progress::step`.

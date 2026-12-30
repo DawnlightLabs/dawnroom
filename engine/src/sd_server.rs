@@ -1,4 +1,4 @@
-//! `SdServerBackend`: runs stable-diffusion.cpp's `sd-server.exe` (pinned release master-1086-465adf3)
+//! `SdServerBackend`: runs stable-diffusion.cpp's `sd-server.exe` (pinned release master-1307-0a45f1e)
 //! as a supervised child on a free 127.0.0.1 port and talks to its `/sdcpp/v1/*` job API.
 //! The model is given on the command line, so starting the child loads the model (weights load
 //! lazily on the first job) and stopping the child frees all of its VRAM and RAM.
@@ -129,18 +129,9 @@ impl SdServerBackend {
             .stdout(log)
             .stderr(log2)
             .kill_on_drop(true);
-        // No console: Ctrl-C must reach only the engine, which then stops the child itself.
-        #[cfg(windows)]
-        cmd.creation_flags(0x0800_0000 /* CREATE_NO_WINDOW */);
-
-        let child = cmd.spawn().map_err(|e| {
+        let child = self.spawn(&mut cmd).map_err(|e| {
             BackendError::with_message("backend_missing", format!("Couldn't start {} ({e}). Pull a model again to reinstall the runtime, or check the --sd-server path.", spec.exe.display()))
         })?;
-        #[cfg(windows)]
-        if let (Some(job), Some(h)) = (&self.job, child.raw_handle())
-            && let Err(e) = job.assign(h) {
-                eprintln!("[engine] warning: couldn't add sd-server to the Job Object ({e})");
-            }
         eprintln!("[engine] sd-server started (pid {:?}, port {port})", child.id());
         let base = format!("http://127.0.0.1:{port}");
         *self.running.lock().unwrap() = Some(Running { child, base: base.clone(), model: spec.id.clone(), exe: spec.exe.clone() });
@@ -153,12 +144,13 @@ impl SdServerBackend {
             if let Ok(resp) = self.http.get(format!("{base}/sdcpp/v1/models/status")).send().await
                 && let Ok(v) = resp.json::<Value>().await {
                     match v["state"].as_str() {
-                        Some("ready") => return Ok(base),
-                        Some("error") => {
-                            eprintln!("[engine] sd-server load error: {}", v["error"]);
+                        // It checked the model file before listening (a bad one makes it exit, seen
+                        // above); the weights load with the first job.
+                        Some("configured") => return Ok(base),
+                        state => {
+                            eprintln!("[engine] sd-server has no model: {}", state.unwrap_or("no state"));
                             return Err(BackendError::new("model_load_failed"));
                         }
-                        _ => {}
                     }
                 }
             if Instant::now() > deadline {
@@ -166,6 +158,21 @@ impl SdServerBackend {
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
+    }
+
+    /// No console: Ctrl-C must reach only the engine, which then stops the child itself. With a Job
+    /// Object the child is in it before it runs, so a crashed engine can't leave it behind.
+    #[cfg(windows)]
+    fn spawn(&self, cmd: &mut Command) -> std::io::Result<Child> {
+        match &self.job {
+            Some(job) => job.spawn(cmd),
+            None => cmd.creation_flags(0x0800_0000 /* CREATE_NO_WINDOW */).spawn(),
+        }
+    }
+
+    #[cfg(not(windows))]
+    fn spawn(&self, cmd: &mut Command) -> std::io::Result<Child> {
+        cmd.spawn()
     }
 
     /// A request to the child failed: say whether it died or just didn't answer.
@@ -232,7 +239,8 @@ impl SdServerBackend {
         let job = self.read_json(resp).await?;
         let id = job["id"].as_str().ok_or_else(|| BackendError::new("generation_failed"))?.to_string();
 
-        let mut last: (String, Option<u32>, Option<u32>) = (String::new(), None, None);
+        let mut stages = Stages::default();
+        let mut last: Option<Shown> = None;
         let mut last_preview_step: Option<u64> = None;
         let mut cancel_sent = false;
         loop {
@@ -252,12 +260,9 @@ impl SdServerBackend {
             let s = self.read_json(resp).await?;
 
             let p = &s["progress"];
-            let stage = p["stage"].as_str().unwrap_or("").to_string();
-            let (step, total) = if stage == "sampling" {
-                (p["completed"].as_u64().map(|n| n as u32), p["total"].as_u64().map(|n| n as u32))
-            } else {
-                (None, None)
-            };
+            let server_stage = p["stage"].as_str().unwrap_or("");
+            // A stage of the server's own keeps what's shown.
+            let shown = stages.show(server_stage, p["completed"].as_u64(), p["total"].as_u64()).or(last);
             let pv = &s["preview"];
             let preview = match (pv["step"].as_u64(), pv["b64_json"].as_str()) {
                 (Some(n), Some(b64)) if Some(n) != last_preview_step => {
@@ -266,10 +271,9 @@ impl SdServerBackend {
                 }
                 _ => None,
             };
-            let key = (stage.clone(), step, total);
-            if !stage.is_empty() && (key != last || preview.is_some()) {
-                last = key;
-                progress(Progress { stage, step, total, preview });
+            if let Some((stage, step, total)) = shown.filter(|_| shown != last || preview.is_some()) {
+                progress(Progress { step, total, preview, ..Progress::at(stage) });
+                last = shown;
             }
 
             match s["status"].as_str() {
@@ -282,11 +286,57 @@ impl SdServerBackend {
                 Some("cancelled") => return Err(BackendError::new("cancelled")),
                 Some("failed") => {
                     eprintln!("[engine] sd-server job {id} failed: {}", s["error"]);
-                    return Err(BackendError::new(s["error"]["code"].as_str().unwrap_or("generation_failed")));
+                    return Err(BackendError::new(failure_code(s["error"]["code"].as_str(), server_stage)));
                 }
                 _ => {}
             }
         }
+    }
+}
+
+/// A stage as Dawnroom's API names it, with the step and total while sampling.
+type Shown = (&'static str, Option<u32>, Option<u32>);
+
+/// Turns sd-server's stages into the API's. The server loads each part of a model (text encoder,
+/// diffusion model, VAE) when the job first needs it, so it repeats `preparing` and
+/// `loading` (n of N tensors) through a job and never says `conditioning`; its api.md lists neither
+/// `loading`, `executing` nor `tiling`.
+#[derive(Default)]
+struct Stages {
+    sampled: Option<(u32, u32)>,
+}
+
+impl Stages {
+    /// `None`: nothing new to show.
+    fn show(&mut self, stage: &str, completed: Option<u64>, total: Option<u64>) -> Option<Shown> {
+        match stage {
+            "sampling" => {
+                let (n, t) = (completed.unwrap_or(0) as u32, total.unwrap_or(0) as u32);
+                self.sampled = Some((n, t));
+                Some(("sampling", Some(n), Some(t)))
+            }
+            "vae_encode" => Some(("vae_encode", None, None)),
+            "vae_decode" => Some(("vae_decode", None, None)),
+            "encoding" => Some(("encoding", None, None)),
+            "loading" | "preparing" | "conditioning" | "executing" => match self.sampled {
+                None if stage == "loading" && (total.is_none() || completed < total) => Some(("starting", None, None)),
+                None => Some(("conditioning", None, None)),
+                // Offloaded weights stream in between steps: still sampling.
+                Some((n, t)) if n < t => None,
+                Some(_) => Some(("vae_decode", None, None)),
+            },
+            _ => None,
+        }
+    }
+}
+
+/// The error code of a failed job. Weights load inside the job, so running out of memory or hitting a
+/// broken file there is a load failure, though the server calls every failure `generation_failed`.
+fn failure_code<'a>(code: Option<&'a str>, stage: &str) -> &'a str {
+    match code {
+        None | Some("generation_failed") if matches!(stage, "loading" | "preparing") => "model_load_failed",
+        Some(c) => c,
+        None => "generation_failed",
     }
 }
 
@@ -298,12 +348,12 @@ impl Backend for SdServerBackend {
             Some((_, old, _)) => {
                 // One model per child: switching = stop it, start a new one with the new files.
                 eprintln!("[engine] switching model {old} -> {}", req.model.id);
-                progress(Progress { stage: "switching_model".into(), step: None, total: None, preview: None });
+                progress(Progress::at("switching_model"));
                 self.stop().await;
                 self.start(&req.model).await?
             }
             None => {
-                progress(Progress { stage: "starting".into(), step: None, total: None, preview: None });
+                progress(Progress::at("starting"));
                 self.start(&req.model).await?
             }
         };
@@ -342,4 +392,37 @@ fn open_log(path: &std::path::Path, port: u16) -> std::io::Result<std::fs::File>
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
     writeln!(f, "\n===== sd-server start, unix {now}, port {port} =====")?;
     Ok(f)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The stages a cold and a warm job report at 0a45f1e, as the API names them.
+    #[test]
+    fn server_stages_become_the_apis() {
+        let mut s = Stages::default();
+        let mut show = |stage: &str, n: Option<u64>, t: Option<u64>| s.show(stage, n, t).map(|(st, a, b)| (st, a.unwrap_or(0), b.unwrap_or(0)));
+        assert_eq!(show("waiting", None, None), None, "`starting` stays up");
+        assert_eq!(show("loading", None, None), Some(("starting", 0, 0)));
+        assert_eq!(show("loading", Some(3), Some(400)), Some(("starting", 0, 0)));
+        assert_eq!(show("loading", Some(400), Some(400)), Some(("conditioning", 0, 0)), "loaded: the text encoder runs");
+        assert_eq!(show("preparing", None, None), Some(("conditioning", 0, 0)));
+        assert_eq!(show("vae_encode", None, None), Some(("vae_encode", 0, 0)));
+        assert_eq!(show("tiling", Some(1), Some(4)), None);
+        assert_eq!(show("sampling", Some(0), Some(8)), Some(("sampling", 0, 8)));
+        assert_eq!(show("loading", Some(1), Some(9)), None, "offloaded weights stream in between steps");
+        assert_eq!(show("sampling", Some(8), Some(8)), Some(("sampling", 8, 8)));
+        assert_eq!(show("loading", Some(1), Some(9)), Some(("vae_decode", 0, 0)));
+        assert_eq!(show("vae_decode", None, None), Some(("vae_decode", 0, 0)));
+        assert_eq!(show("encoding", Some(0), Some(1)), Some(("encoding", 0, 0)));
+    }
+
+    #[test]
+    fn a_model_that_cant_load_fails_as_a_load_failure() {
+        assert_eq!(failure_code(Some("generation_failed"), "loading"), "model_load_failed");
+        assert_eq!(failure_code(Some("generation_failed"), "sampling"), "generation_failed");
+        assert_eq!(failure_code(Some("cancelled"), "loading"), "cancelled");
+        assert_eq!(failure_code(None, "encoding"), "generation_failed");
+    }
 }

@@ -14,31 +14,35 @@ import urllib.request
 import zipfile
 
 REPO = "leejet/stable-diffusion.cpp"
-TAG = "master-1086-465adf3"
+TAG = "master-1307-0a45f1e"
 RUNTIME = "sd-cpp@" + TAG
 SHORT = TAG.split("-")[-1]  # the commit, as the asset names spell it
 UA = {"User-Agent": "dawnroom-runtime-generator"}
 
-# Driver floors aren't in the release API. This build uses CUDA 12.8.1 (its build.yml at 465adf3
+# Driver floors aren't in the release API. This build uses CUDA 12.8.1 (its build.yml at 0a45f1e
 # installs cuda "12.8.1"; cudart64_12.dll in the cudart zip says 12.8.90). NVIDIA's CUDA Toolkit
 # release notes, "CUDA Toolkit and Corresponding Driver Versions": 12.8 Update 1 needs
-# >= 572.61 on Windows x86_64 (>= 570.124.06 on Linux). Checked 2026-11-16.
-CUDA_DRIVER_SOURCE = "https://docs.nvidia.com/cuda/cuda-toolkit-release-notes/index.html (CUDA 12.8 Update 1 row; build.yml at 465adf3 installs CUDA 12.8.1)"
+# >= 572.61 on Windows x86_64 (>= 570.124.06 on Linux). Checked 2026-12-30.
+CUDA_DRIVER_SOURCE = "https://docs.nvidia.com/cuda/cuda-toolkit-release-notes/index.html (CUDA 12.8 Update 1 row; build.yml at 0a45f1e installs CUDA 12.8.1)"
 
 BUILDS = [
     # (build, os, gpu, experimental, asset names, min driver)
     ("windows-cuda12", "windows", "cuda", False,
      [f"sd-master-{SHORT}-bin-win-cuda12-x64.zip", "cudart-sd-bin-win-cu12-x64.zip"], "572.61"),
     ("windows-vulkan", "windows", "vulkan", True, [f"sd-master-{SHORT}-bin-win-vulkan-x64.zip"], None),
-    ("linux-vulkan", "linux", "vulkan", True, [f"sd-master-{SHORT}-bin-Linux-Ubuntu-26.04-x86_64-vulkan.zip"], None),
-    # Upstream builds it on macos-latest with ggml's defaults, which turn Metal on for Apple; the binaries
-    # are universal (arm64 + x86_64), but Dawnroom ships for Apple silicon only.
-    ("macos-metal", "macos", "metal", True, [f"sd-master-{SHORT}-bin-Darwin-macOS-26.7.2-arm64.zip"], None),
+    ("linux-vulkan", "linux", "vulkan", True, [f"sd-master-{SHORT}-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip"], None),
+    # Upstream builds it on macos-latest with Metal on; the binaries are universal (arm64 + x86_64) whatever
+    # the name says, but Dawnroom ships for Apple silicon only.
+    ("macos-metal", "macos", "metal", True, [f"sd-master-{SHORT}-bin-Darwin-macOS-26.7.3-arm64.zip"], None),
 ]
 
 # The macOS zip is built with the macOS 26.5 SDK and no deployment target, so its binaries refuse older
-# systems (`vtool -show-build sd-server`: minos 26.0 on both slices; checked 2026-12-15).
+# systems (LC_BUILD_VERSION of sd-server, sd-cli and the dylib: minos 26.0 on both slices; checked 2026-12-30).
 MIN_MACOS = "26.0"
+
+# The Linux zip is built on Ubuntu 24.04. The newest symbol versions its binaries ask for are GLIBC_2.38 and
+# GLIBCXX_3.4.32 (GCC 13.2), read from every ELF file in the zip; checked 2026-12-30.
+MIN_GLIBC = "2.38"
 
 
 class RangeFile(io.RawIOBase):
@@ -124,8 +128,7 @@ def main():
             f'cli = "{cli}"',
         ]
         if os_ == "linux":
-            # The Linux zips are built on Ubuntu 26.04 (glibc 2.43; checked with objdump on sd-cli).
-            lines += ['min_glibc = "2.43"']
+            lines += [f'min_glibc = "{MIN_GLIBC}"']
         if os_ == "macos":
             lines += [f'min_macos = "{MIN_MACOS}"']
         if min_driver:

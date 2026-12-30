@@ -52,7 +52,7 @@ Every engine endpoint (except the OpenAI one) fails with the same shape:
 | `no_gpu` | 503 | no usable GPU found (see `GET /api/hardware`) |
 | `driver_too_old`, `no_driver` | 503 | the NVIDIA driver is older than the CUDA runtime needs, or isn't answering; `error` ends with the driver page link |
 | `unsupported_os`, `no_runtime` | 503 | there's no runtime for this OS (Windows, Linux x86_64 and macOS on Apple silicon have one) |
-| `glibc_too_old`, `macos_too_old` | 503 | the system is older than the runtime build needs (glibc 2.43 on Linux, macOS 26 on a Mac); nothing is downloaded |
+| `glibc_too_old`, `macos_too_old` | 503 | the system is older than the runtime build needs (glibc 2.38 on Linux, macOS 26 on a Mac); nothing is downloaded |
 | `not_enough_space` | 507 | a download (model and/or runtime) won't fit; `error` gives both numbers |
 | `checksum_mismatch`, `download_failed`, `download_refused`, `network_intercepted`, `disk_full`, `disk_error`, `runtime_broken` | 500 | a runtime install failed (same codes as pulls, see Downloads) |
 | anything else | 500 | e.g. `db_error`, `file_missing` (410) |
@@ -127,11 +127,16 @@ The job record plus `progress` (`null` unless running):
 | `preview` | `{ "type": "preview", "step": 3, "total": 8, "b64_png": "…" }` (128×128) |
 | `finished` | `{ "type": "finished", "job": { …job } }`, then the stream closes |
 
-Stages, in order: `installing_runtime` (only if the runtime this machine needs isn't installed yet;
-normally the pull installed it), `starting` (cold start) or `switching_model` (another model was loaded; the engine
-restarts sd-server with the new files), then `conditioning`, `sampling` (step n of total),
-`vae_decode`, `encoding`. Edits add `preparing` and `vae_encode` (reading the input images) before
-`conditioning`. A step-`total` sampling event may be skipped.
+Stages, in order: `installing_runtime` (only if the runtime this machine needs isn't installed yet: normally
+the pull installed it, but the first job after an update may fetch a newer one), `starting` (cold start: the
+weights load) or `switching_model` (another model was loaded; the engine restarts sd-server with the new
+files), then `conditioning` (reading the prompt), `sampling` (step n of total), `vae_decode`, `encoding`.
+Edits add `vae_encode` (reading the input images) before `sampling`. `starting` and `conditioning` can take
+turns before `sampling`, because each part of a model loads when it's first needed. A step-`total` sampling
+event may be skipped.
+
+`installing_runtime` also carries `bytes` and `total_bytes`, the whole download so far and in all:
+`{ "type": "progress", "stage": "installing_runtime", "step": null, "total": null, "bytes": 120000000, "total_bytes": 1013784005 }`
 
 ### `POST /api/inputs` → 201
 
@@ -595,11 +600,11 @@ Detected once at start (RAM availability is read per request). `dawnroom doctor`
       "driver": "596.36", "compute_cap": "12.0", "source": "nvidia-smi", "luid": "0x00000000_0x00013b5d" }
   ],
   "ram": { "total_bytes": 25123938304, "available_bytes": 8100000000 },
-  "choice": { "gpu_index": 1, "runtime": "sd-cpp-master-1086-465adf3-windows-cuda12", "build": "windows-cuda12",
+  "choice": { "gpu_index": 1, "runtime": "sd-cpp-master-1307-0a45f1e-windows-cuda12", "build": "windows-cuda12",
               "experimental": false, "status": "ok", "reason": "NVIDIA GeForce RTX 5060 Laptop GPU is an NVIDIA GPU: CUDA, the tested path." },
-  "runtime": { "id": "sd-cpp-master-1086-465adf3-windows-cuda12", "build": "windows-cuda12", "gpu": "cuda", "experimental": false,
-               "installed": true, "path": "…\\runtimes\\sd-cpp-master-1086-465adf3-windows-cuda12",
-               "download_bytes": 930603493, "unpacked_bytes": 1248616055, "needed_bytes": 0, "min_driver": "572.61" },
+  "runtime": { "id": "sd-cpp-master-1307-0a45f1e-windows-cuda12", "build": "windows-cuda12", "gpu": "cuda", "experimental": false,
+               "installed": true, "path": "…\\runtimes\\sd-cpp-master-1307-0a45f1e-windows-cuda12",
+               "download_bytes": 1013784005, "unpacked_bytes": 1406521484, "needed_bytes": 0, "min_driver": "572.61" },
   "sd_server_override": false,
   "devices": [ { "name": "CUDA0", "description": "NVIDIA GeForce RTX 5060 Laptop GPU" }, { "name": "CPU", "description": "Intel(R) Core(TM) Ultra 7 255H" } ],
   "runtime_sees_gpu": true,
@@ -629,11 +634,11 @@ Detected once at start (RAM availability is read per request). `dawnroom doctor`
 ### `GET /api/runtimes`
 
 ```json
-{ "active": "sd-cpp-master-1086-465adf3-windows-cuda12",
+{ "active": "sd-cpp-master-1307-0a45f1e-windows-cuda12",
   "runtimes": [ { "id": "…-windows-vulkan", "build": "windows-vulkan", "os": "windows", "gpu": "vulkan", "experimental": true,
-                  "download_bytes": 30023026, "unpacked_bytes": 89566289, "installed": true } ],
+                  "download_bytes": 32977078, "unpacked_bytes": 97429606, "installed": true } ],
   "installed": [ { "id": "…-windows-cuda12", "last_used_ms": 1794832850323 } ],
-  "partial": [ { "file": "sd-master-465adf3-bin-win-vulkan-x64.zip.part", "bytes": 29342840 } ] }
+  "partial": [ { "file": "sd-master-0a45f1e-bin-win-vulkan-x64.zip.part", "bytes": 29360128 } ] }
 ```
 
 Runtimes are the sd.cpp builds in `registry/runtimes/*.toml` (generated from the GitHub release API by
@@ -646,7 +651,7 @@ are kept. `partial` lists resumable runtime downloads.
 ### `POST /api/runtimes/import`
 
 `{ "paths": ["D:\\spike\\bin\\sd-cuda12.zip", "D:\\spike\\bin\\cudart.zip"] }` →
-`{ "files": [ { "path": "…", "matched": "sd-master-465adf3-bin-win-cuda12-x64.zip" } ], "active_installed": true }`
+`{ "files": [ { "path": "…", "matched": "sd-master-0a45f1e-bin-win-cuda12-x64.zip" } ], "active_installed": true }`
 
 Installs runtime zips already on this machine instead of downloading them: each file is hashed and matched
 to a runtime file by size and sha256 (names don't matter), copied in, and any runtime whose zips are now all

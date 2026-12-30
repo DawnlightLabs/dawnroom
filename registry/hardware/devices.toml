@@ -20,7 +20,7 @@
 
 schema = 1
 
-# ---------- NVIDIA (CUDA). The pinned sd.cpp build (master-1086-465adf3, CUDA 12.8.1) is compiled for
+# ---------- NVIDIA (CUDA). The pinned sd.cpp build (master-1307-0a45f1e, CUDA 12.8.1) is compiled for
 # compute capability 6.1 to 12.0 (61;70;75;80;86;89;90;100;120), which covers GTX 10 through RTX 50.
 # On Linux x86_64, v0.1 runs NVIDIA cards through the Vulkan build (experimental); Linux CUDA comes later.
 

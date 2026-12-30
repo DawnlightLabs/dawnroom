@@ -31,7 +31,7 @@ const platforms: Platform[] = [
   },
   {
     id: 'linux', brand: 'linux', name: 'Linux', sub: 'x86_64, through Vulkan', ready: true, when: 'v0.1', url: DOWNLOAD_URL_LINUX,
-    note: 'Needs glibc 2.43 or newer (Ubuntu 26.04, current Fedora or Arch); Dawnroom checks and says so if yours is older. It needs a GPU with a Vulkan driver: software Vulkan (lavapipe) is refused.',
+    note: 'Needs glibc 2.38 or newer (Ubuntu 24.04, Debian 13, Fedora 39 or later); Dawnroom checks and says so if yours is older. It needs a GPU with a Vulkan driver: software Vulkan (lavapipe) is refused.',
     gpus: [
       { brand: 'nvidia', name: 'NVIDIA GeForce', status: 'experimental', label: 'Experimental' },
       { brand: 'amd', name: 'AMD Radeon', status: 'experimental', label: 'Experimental' },

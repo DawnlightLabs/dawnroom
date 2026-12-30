@@ -381,7 +381,9 @@ pub fn quant_of(path: &str) -> Option<(String, u8)> {
     Some((std::iter::once(q).chain(flavours).collect::<Vec<_>>().join(" "), bits))
 }
 
-/// Why the pinned sd.cpp (465adf3) can't load a file, judged from its name. `None` = it can.
+/// Why Dawnroom doesn't take a file, judged from its name against what the pinned sd.cpp (0a45f1e,
+/// `src/model_io/safetensors_io.cpp`) reads. `None` = it can. That loader knows three ComfyUI formats:
+/// `int8_tensorwise` (INT8 ConvRot too), `convrot_w4a4` and `asym_w4a8_int8`, and plain FP8.
 fn unloadable(path: &str) -> Option<&'static str> {
     let up = path.to_ascii_uppercase();
     let has = |w: &str| words(&up).any(|t| t == w);
@@ -391,8 +393,11 @@ fn unloadable(path: &str) -> Option<&'static str> {
         Some("NVFP4, a ComfyUI format sd.cpp doesn't load.")
     } else if has("TORCHAO") {
         Some("torchao quantisation, which only runs in PyTorch.")
-    } else if has("MXFP8") || (has("FP8") && (has("COMFY") || has("SCALED")) && !has("CONVROT")) {
-        Some("FP8 with ComfyUI's scale format, which this sd.cpp build doesn't apply.")
+    } else if has("MXFP8") {
+        Some("MXFP8, a ComfyUI format whose scales sd.cpp skips.")
+    } else if has("FP8") && (has("COMFY") || has("SCALED")) && !has("CONVROT") {
+        // sd.cpp multiplies these scales in for linear layers only, and no such file has been tried here.
+        Some("FP8 with ComfyUI's scales, which Dawnroom doesn't support yet.")
     } else {
         None
     }
@@ -757,7 +762,7 @@ async fn finish(m: &Models, mut r: Report, info: Option<&RepoInfo>, file: RepoFi
 
     // The manifest it would get.
     let reg = m.registry();
-    let backend = base.as_ref().map(|b| b.backend.clone()).or_else(|| reg.models.first().map(|x| x.backend.clone())).unwrap_or_default();
+    let backend = backend_for(base.as_ref(), &reg);
     let defaults = base.as_ref().map(|b| b.defaults.clone()).unwrap_or_else(|| Defaults {
         steps: 20,
         cfg: 7.0,
@@ -1075,10 +1080,24 @@ pub fn load_dir(dir: &Path) -> (Vec<Manifest>, Vec<String>) {
     (out, bad)
 }
 
+/// The runtime a custom model runs on: its base model's, else the library's.
+fn backend_for(base: Option<&Manifest>, reg: &Registry) -> String {
+    base.or(reg.models.first()).map(|m| m.backend.clone()).unwrap_or_default()
+}
+
+/// A custom manifest names the runtime that was pinned when it was added. After an update of Dawnroom
+/// that runtime is gone from the registry, so the model moves to the current one with the library.
+fn on_current_runtime(mut m: Manifest, reg: &Registry) -> Manifest {
+    let base = m.custom.as_ref().and_then(|c| c.base.as_deref()).and_then(|b| reg.models.iter().find(|x| x.family == b));
+    m.backend = backend_for(base, reg);
+    m
+}
+
 /// The registry plus the custom models in `<data>/custom/` (what serve and the offline CLI use).
 pub fn load_registry(registry_dir: &Path, custom_dir: &Path) -> Result<Registry, String> {
     let reg = Registry::load_dir(registry_dir)?;
     let (customs, bad) = load_dir(custom_dir);
+    let customs = customs.into_iter().map(|m| on_current_runtime(m, &reg)).collect();
     let (reg, skipped) = reg.with_custom(customs);
     for e in bad.iter().chain(&skipped) {
         eprintln!("[engine] custom model left out: {e}");
@@ -1305,7 +1324,7 @@ mod tests {
         assert_eq!(o.len(), 13, "the 13 model files; README, config, a shard of the encoder left out");
         let no: Vec<&str> = o.iter().filter(|f| !f.loadable).map(|f| f.quant.as_str()).collect();
         assert_eq!(no, ["NF4 bnb", "NVFP4 comfy", "FP8 comfy", "FP8 torchao", "INT8 bnb"], "the five sd.cpp can't load, smallest first");
-        assert!(o.iter().find(|f| f.quant == "INT8 ConvRot comfy").unwrap().loadable, "int8 ConvRot loads at 465adf3");
+        assert!(o.iter().find(|f| f.quant == "INT8 ConvRot comfy").unwrap().loadable, "int8 ConvRot loads at 0a45f1e");
         assert_eq!(o.iter().filter(|f| f.bits == Some(4) && f.loadable).count(), 2);
 
         // Fits beats offload (the largest that fits), else the smallest that offloads.
@@ -1395,7 +1414,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_zimage_gguf_passes_reading_only_its_header_and_shares_the_library_companions() {
-        let mut body = gguf(&[("general.architecture", "z_image")], &[("cap_embedder.0.weight", &[2560, 3840]), ("layers.0.attention.qkv.weight", &[3840, 11520])]);
+        let mut body = gguf(&[("general.architecture", "z_image")], &[("cap_embedder.0.weight", &[2560, 3840]), ("x_pad_token", &[3840]), ("layers.0.attention.qkv.weight", &[3840, 11520])]);
         body.resize(40 * MB, 0);
         let (url, sent) = fake_hf(
             HashMap::from([("someone/zimage-gguf".into(), repo("someone/Zimage-GGUF", &[("zimage-Q3.gguf", body.len()), ("README.md", 100)], json!(false), json!({ "license": "apache-2.0" })))]),
@@ -1549,5 +1568,30 @@ mod tests {
         assert_eq!(r.code, Some("bad_header"));
         assert!(r.message.unwrap().contains("PyTorch zip"));
         let _ = std::fs::remove_dir_all(&data);
+    }
+
+    /// Someone updates Dawnroom with custom models added under the runtime v0.1.1 pinned.
+    #[test]
+    fn custom_models_from_an_older_version_move_to_the_current_runtime() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("registry");
+        let library = Registry::load_dir(&root).unwrap();
+        let dir = std::env::temp_dir().join(format!("custom-upgrade-{}", uuid::Uuid::new_v4()));
+        let old = "sd-cpp@master-1000-0ldb111d";
+        for (id, base) in [("local/with-base", Some("z-image-turbo")), ("local/no-base", None), ("local/base-gone", Some("dropped-model"))] {
+            let mut m = library.get("z-image-turbo:q4").unwrap().clone();
+            (m.id, m.family, m.tag, m.backend) = (id.into(), id.into(), None, old.into());
+            m.custom = Some(crate::registry::Custom { source: "D:\\x.gguf".into(), architecture: "Z-Image".into(), sd_version: "z_image".into(), base: base.map(String::from), added_ms: 1, test: None });
+            write_manifest(&dir, &m).unwrap();
+        }
+        let reg = load_registry(&root, &dir).unwrap();
+        let runtimes = crate::runtimes::load_dir(&root.join("runtimes")).unwrap();
+        assert_eq!(reg.models.iter().filter(|m| m.custom.is_some()).count(), 3);
+        for m in &reg.models {
+            // The engine refuses to start when a model names a runtime that isn't in the registry.
+            assert!(runtimes.iter().any(|r| r.runtime == m.backend), "{} names {}", m.id, m.backend);
+        }
+        let kept = reg.get("local/with-base").unwrap();
+        assert_eq!((kept.files.len(), &kept.defaults), (library.get("z-image-turbo:q4").unwrap().files.len(), &library.get("z-image-turbo:q4").unwrap().defaults));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

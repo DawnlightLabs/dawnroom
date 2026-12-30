@@ -2,7 +2,7 @@
 # Only what a person has to decide lives here: which model, which recipe, which files from which
 # mirror. Revisions, sizes, sha256, licence ids and the gated flag come from the live Hugging Face
 # API; steps, guidance and sampler come from sd-server's built-in recipe at the pinned sd.cpp commit
-# (.ref/sdcpp-465adf3/examples/server/recipes/<recipe>.json), with `defaults` here on top.
+# (examples/server/recipes/<recipe>.json), with `defaults` here on top.
 #
 # files    = what every size tag uses (text encoders, VAE): chosen so the smallest tag runs on 8 GB.
 # variants = per size tag, the files that differ (usually the diffusion weights).
@@ -10,7 +10,7 @@
 #            Revenue-capped licences are `commercial = false` with the cap in the note: presets
 #            only use models that are commercially clean for everyone.
 # Mirrors: leejet, QuantStack, unsloth, city96, Comfy-Org, the model's own org, and the uploaders
-# sd.cpp's own docs point to at 465adf3 (mradermacher, second-state, silveroxides, vantagewithai,
+# sd.cpp's own docs point to at the pinned commit (mradermacher, second-state, silveroxides, vantagewithai,
 # realrebelai). Never a fine-tune, merge or uncensored model (RealVisXL is the one exception).
 
 # Where each re-hosted file's bytes come from (generator: "provenance" in every manifest file).
@@ -544,12 +544,12 @@ files = [
 q4 = [{ role = "diffusion_model", repo = "unsloth/Qwen-Image-Edit-2511-GGUF", path = "qwen-image-edit-2511-Q4_K_M.gguf" }]
 q8 = [{ role = "diffusion_model", repo = "unsloth/Qwen-Image-Edit-2511-GGUF", path = "qwen-image-edit-2511-Q8_0.gguf" }]
 
-# LongCat-Image-Edit and LongCat-Image-Edit Turbo (vantagewithai GGUFs) are left out (6b-3): at the
-# pinned build both produce grid-like noise instead of an edit, through the engine and through sd-cli
+# LongCat-Image-Edit and LongCat-Image-Edit Turbo (vantagewithai GGUFs) are left out (6b-3): on the
+# build v0.1 shipped (not retried since) both produce grid-like noise instead of an edit, through the engine and through sd-cli
 # alike (Turbo also in plain text-to-image), with Qwen2.5-VL-7B Q4_K_M + mmproj Q8_0 + the FLUX.1 VAE.
 # Their tensor layout matches the LongCat-Image GGUF sd.cpp's docs use, and LongCat-Image itself works
 # with the same encoder, VAE and build (measured, 6b-3), so the encoder isn't it: the edit GGUFs or sd.cpp's
-# LongCat edit path at 465adf3 are left. Evidence: .shots/6b3/longcat-diag/.
+# LongCat edit path in that build are left. Evidence: .shots/6b3/longcat-diag/.
 # Re-add by uncommenting once an edit comes out right.
 # [[model]]
 # id = "longcat-image-edit"

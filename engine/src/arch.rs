@@ -1,5 +1,5 @@
 //! What is this file? Architecture detection from tensor names and shapes, ported line by line
-//! from sd.cpp's `ModelLoader::get_sd_version` at the pinned build (465adf3,
+//! from sd.cpp's `ModelLoader::get_sd_version` at the pinned build (0a45f1e,
 //! `src/model_loader.cpp`), so Dawnroom says yes only to what that build will load. Then the
 //! Dawnroom side: which curated family a detected architecture borrows its companion files
 //! (text encoders, VAE) and defaults from, and plain words for everything it can't run.
@@ -21,28 +21,78 @@ pub fn weights_role(h: &Header) -> Role {
     if h.tensors.iter().any(|(n, _)| CHECKPOINT_MARKERS.iter().any(|m| n.starts_with(m))) { Role::Checkpoint } else { Role::DiffusionModel }
 }
 
-/// The tensor names as sd.cpp sees them, sorted (its tensor map is a `std::map`, and the loop
-/// returns at the first match, so the order is part of the logic).
-fn names(h: &Header) -> BTreeMap<String, Vec<u64>> {
-    let prefix = if weights_role(h) == Role::Checkpoint { "" } else { DIFFUSION_PREFIX };
+/// Tensor names and shapes, sorted: sd.cpp's tensor map is a `std::map`, and its loop returns at
+/// the first match, so the order is part of the logic.
+type Names = BTreeMap<String, Vec<u64>>;
+
+/// The names with `prefix` put in front of those that don't have it yet.
+fn names(h: &Header, prefix: &str) -> Names {
     h.tensors.iter().map(|(n, ne)| (if n.starts_with(prefix) { n.clone() } else { format!("{prefix}{n}") }, ne.clone())).collect()
+}
+
+/// sd.cpp's `resolve_family` (`src/dgl/models/component_sources.cpp`): it reads the model file alone,
+/// with its own names first and with the diffusion prefix if those say nothing. Returns the names that
+/// matched too.
+fn resolve(h: &Header) -> Option<(&'static str, Names)> {
+    ["", DIFFUSION_PREFIX].into_iter().find_map(|prefix| {
+        let map = names(h, prefix);
+        version_of(&map).map(|v| (v, map))
+    })
 }
 
 /// sd.cpp's `SDVersion` for this file, as its enum name in lowercase without `VERSION_`
 /// (`z_image`, `flux2_klein`, `sdxl`…), or `None` (VERSION_COUNT: not a model it knows).
 pub fn sd_version(h: &Header) -> Option<&'static str> {
-    let map = names(h);
+    resolve(h).map(|(v, _)| v)
+}
+
+/// The port of `get_sd_version`.
+fn version_of(map: &Names) -> Option<&'static str> {
     let has = |n: &str| map.contains_key(n);
     let ne = |n: &str, i: usize| map.get(n).and_then(|v| v.get(i).copied()).unwrap_or(1);
 
+    for p in ["", "model.diffusion_model.", "diffusion_model.", "transformer.", "unet.", "diffusion.", "wan."] {
+        let has = |n: &str| map.contains_key(&format!("{p}{n}"));
+        if (has("positive_conditioning") || has("prompt_embeds")) && (has("lq_proj_in.conv1.weight") || has("lq_proj.conv1.weight")) {
+            return Some("relay_vsr");
+        }
+        if has("time_embed_table") && has("visual_transformer_blocks.0.visual_modulation_table") {
+            return Some("kandinsky_imagesr");
+        }
+        if p != "wan." && has("vid_in.proj.weight") && has("blocks.0.attn.rope.rope.freqs") && has("positive_conditioning") {
+            return Some("seedvr2");
+        }
+        if has("model.x_embedder.proj1.weight") && has("model.language_model.layers.0.self_attn.q_proj.weight") {
+            return Some("hidream_o1");
+        }
+    }
+    for p in ["", "first_stage_model.", "vae.", "flash."] {
+        let has = |n: &str| map.contains_key(&format!("{p}{n}"));
+        if has("condition_encoder.projection.weight") && has("residual_projection.weight") {
+            return Some("relay_vsr");
+        }
+        if p != "flash." && has("encoder.conv_out.bias") && has("decoder.up_blocks.0.upsamplers.0.upscale_conv.weight") {
+            return Some("seedvr2");
+        }
+    }
     if has("model.diffusion_model.perceiver.latent_queries") {
         return Some("fibo2");
     }
-    if has("model.diffusion_model.emb_in.image.weight") && has("model.diffusion_model.txt_mode_blocks.0.q_proj.weight") {
+    if has("model.diffusion_model.emb_in.image.weight")
+        && (has("model.diffusion_model.txt_mode_blocks.0.q_proj.weight") || has("model.diffusion_model.single_blocks.0.qkv.weight") || has("model.diffusion_model.single_transformer_blocks.0.qkv.weight"))
+    {
         return Some("flux3");
     }
     if has("model.diffusion_model.video_embedder.weight") && has("model.diffusion_model.shared_block_modulation.weight") {
         return Some("moss_image");
+    }
+    if has("model.diffusion_model.transformer_blocks.3.img_mlp.experts.gate_up_proj") && has("model.diffusion_model.img_in.weight") && has("model.diffusion_model.time_text_embed.timestep_embedder.linear_1.weight") {
+        return Some("nucleus_image");
+    }
+    for p in ["", "model.diffusion_model.", "diffusion_model.", "transformer."] {
+        if has(&format!("{p}reference_latent_indicator.weight")) && has(&format!("{p}ref_latent_proj.weight")) {
+            return Some("ideogram4_6");
+        }
     }
 
     let (mut has_multiple_encoders, mut is_unet, mut is_xl, mut is_flux, mut is_flux2) = (false, false, false, false, false);
@@ -52,7 +102,7 @@ pub fn sd_version(h: &Header) -> Option<&'static str> {
     let mut patch_embedding_channels = 0u64;
     let (mut token_embedding, mut input_block, mut context_embedding): (Option<&str>, Option<&str>, Option<&str>) = (None, None, None);
 
-    for (name, shape) in &map {
+    for (name, shape) in map {
         let f = |s: &str| name.contains(s);
         if f("model.diffusion_model.double_blocks.") || f("model.diffusion_model.single_transformer_blocks.") {
             is_flux = true;
@@ -74,9 +124,6 @@ pub fn sd_version(h: &Header) -> Option<&'static str> {
         }
         if f("model.diffusion_model.joint_blocks.") {
             return Some("sd3");
-        }
-        if f("model.x_embedder.proj1.weight") && has("model.language_model.layers.0.self_attn.q_proj.weight") {
-            return Some("hidream_o1");
         }
         if f("model.diffusion_model.transformer_blocks.0.attn.norm_added_q.weight") && has("model.diffusion_model.transformer_blocks.0.img_mlp.w1.weight") {
             return Some("lens");
@@ -121,11 +168,15 @@ pub fn sd_version(h: &Header) -> Option<&'static str> {
             return Some("llada_image");
         }
         if f("model.diffusion_model.cap_embedder.0.weight") {
-            if has("text_encoders.llm.connector.layers.0.self_attn.q_proj.weight") {
+            if has("text_encoders.llm.connector.layers.0.self_attn.q_proj.weight") || has("text_encoders.connector.layers.0.self_attn.q_proj.weight") {
                 return Some("ming_image");
             }
             if has("model.diffusion_model.local_decoder.out_conv.weight") {
                 return Some("z_image_l2p");
+            }
+            // Every Z-Image checkpoint has the pad tokens; Ming-Image shares its shape without them.
+            if !has("model.diffusion_model.x_pad_token") {
+                return Some("ming_image");
             }
             return Some("z_image");
         }
@@ -144,21 +195,12 @@ pub fn sd_version(h: &Header) -> Option<&'static str> {
             }
             return Some("ltxav");
         }
-        if f("model.diffusion_model.video_patch_proj.weight") && has("model.diffusion_model.audio_patch_proj.weight") {
+        if f("model.diffusion_model.video_patch_proj.weight") && has("model.diffusion_model.condition_proj.weight") {
+            if !has("model.diffusion_model.audio_patch_proj.weight") {
+                return Some("minimax_h3_image");
+            }
             let decoder = ["first_stage_model.decoder.proj_out.weight", "vae.decoder.proj_out.weight"].into_iter().find(|n| has(n));
             if decoder.is_some_and(|d| ne(d, 1) == 768) {
-                return Some("p_h3_image");
-            }
-            for prefix in ["", "embeddings_connectors."] {
-                if has(&format!("{prefix}text_encoders.ph3_image_connector.proj.weight")) || has(&format!("{prefix}text_encoders.llm.text_connector.proj.weight")) {
-                    return Some("p_h3_image");
-                }
-            }
-            if has("embeddings_connectors.proj.weight")
-                && ne("embeddings_connectors.proj.weight", 0) == 12800
-                && ne("embeddings_connectors.proj.weight", 1) == 5120
-                && has("embeddings_connectors.sink_embedding")
-            {
                 return Some("p_h3_image");
             }
             return Some("minimax_h3");
@@ -240,6 +282,12 @@ pub fn sd_version(h: &Header) -> Option<&'static str> {
             return Some("wan2_2_ti2v");
         }
         return Some("wan2");
+    }
+    // Wan 2.2 TI2V with diffusers' names.
+    for p in ["", "model.diffusion_model.", "diffusion_model.", "transformer.", "unet."] {
+        if ne(&format!("{p}patch_embedding.weight"), 3) == 147456 && has(&format!("{p}blocks.0.attn1.norm_k.weight")) {
+            return Some("wan2_2_ti2v");
+        }
     }
     let dim = |n: Option<&str>, i: usize| n.map(|n| ne(n, i)).unwrap_or(1);
     let is_inpaint = dim(input_block, 2) == 9;
@@ -328,8 +376,7 @@ fn refuse(code: &'static str, what: impl Into<String>, why: &str) -> Refusal {
 /// Image architectures with a curated family to borrow from. Variant picks (FLUX.1 schnell or
 /// dev, SD 3.5 Large or Medium, klein 4B or 9B) read the tensors, since the version alone
 /// doesn't tell them apart.
-fn family_for(version: &'static str, h: &Header) -> Option<Family> {
-    let map = names(h);
+fn family_for(version: &'static str, map: &Names) -> Option<Family> {
     let fam = |label, base| Some(Family { version, label, base });
     match version {
         "sd1" => fam("Stable Diffusion 1.x", Some("sd15")),
@@ -369,6 +416,7 @@ fn family_for(version: &'static str, h: &Header) -> Option<Family> {
 }
 
 const VIDEO: &[&str] = &["wan2", "wan2_2_i2v", "wan2_2_ti2v", "wan2_2_s2v", "hunyuan_video", "ltxav", "lingbot_video", "minimax_h3", "svd"];
+const UPSCALER: &[&str] = &["seedvr2", "relay_vsr", "kandinsky_imagesr"];
 const EDIT: &[&str] = &["sd1_inpaint", "sd1_pix2pix", "sd2_inpaint", "sdxl_inpaint", "sdxl_pix2pix", "flux_fill", "flux_controls", "flex_2", "qwen_image_layered"];
 
 /// The verdict on a header: an image family Dawnroom can run, or why not.
@@ -390,9 +438,12 @@ pub fn classify(h: &Header) -> Result<Family, Refusal> {
             "Image models use some LLMs as their text encoder, and Dawnroom adds the right one by itself.",
         ));
     }
-    if let Some(v) = sd_version(h) {
-        if let Some(f) = family_for(v, h) {
+    if let Some((v, map)) = resolve(h) {
+        if let Some(f) = family_for(v, &map) {
             return Ok(f);
+        }
+        if UPSCALER.contains(&v) {
+            return Err(refuse("not_image_model", format!("an upscaler (sd.cpp: {v})"), "Upscaling comes in a later version of Dawnroom."));
         }
         if VIDEO.contains(&v) {
             return Err(refuse("video_model", format!("a video model (sd.cpp: {v})"), "Video comes in a later version of Dawnroom."));
@@ -459,7 +510,7 @@ mod tests {
     fn each_curated_family_is_recognised_from_its_tensor_names() {
         type Case<'a> = (&'a [(&'a str, &'a [u64])], &'a str, Option<&'a str>);
         let cases: &[Case] = &[
-            (&[("cap_embedder.0.weight", &[3840])], "z_image", Some("z-image-turbo")),
+            (&[("cap_embedder.0.weight", &[3840]), ("x_pad_token", &[3840])], "z_image", Some("z-image-turbo")),
             (&[("double_blocks.0.img_attn.qkv.weight", &[3072, 9216]), ("img_in.weight", &[64, 3072])], "flux", Some("flux1-schnell")),
             (&[("double_blocks.0.img_attn.qkv.weight", &[3072, 9216]), ("guidance_in.in_layer.weight", &[256, 3072])], "flux", Some("flux1-dev")),
             (&[("double_stream_modulation_img.lin.weight", &[3072]), ("double_blocks.0.img_attn.qkv.weight", &[3072, 9216])], "flux2_klein", Some("flux2-klein-4b")),
@@ -524,5 +575,41 @@ mod tests {
         let lens = h(&[("transformer_blocks.0.attn.norm_added_q.weight", &[128]), ("transformer_blocks.0.img_mlp.w1.weight", &[1])]);
         assert_eq!(classify(&lens).unwrap_err().code, "unsupported_family", "sd.cpp knows Lens, Dawnroom has no Lens to borrow from");
         assert_eq!(classify(&h(&[("foo.bar", &[1])])).unwrap_err().code, "unknown_architecture");
+    }
+
+    #[test]
+    fn a_file_is_read_with_its_own_names_first_and_then_with_the_diffusion_prefix() {
+        // HiDream-O1's own names only match unprefixed, Z-Image's only prefixed.
+        let hidream: &[(&str, &[u64])] = &[("model.x_embedder.proj1.weight", &[1]), ("model.language_model.layers.0.self_attn.q_proj.weight", &[1])];
+        assert_eq!(sd_version(&h(hidream)), Some("hidream_o1"));
+        // Z-Image's pad tokens are what tells it from Ming-Image.
+        assert_eq!(sd_version(&h(&[("cap_embedder.0.weight", &[3840])])), Some("ming_image"));
+        assert_eq!(classify(&h(&[("cap_embedder.0.weight", &[3840])])).unwrap_err().code, "unsupported_family");
+        assert_eq!(sd_version(&h(&[("cap_embedder.0.weight", &[3840]), ("x_pad_token", &[3840]), ("local_decoder.out_conv.weight", &[3])])), Some("z_image_l2p"));
+    }
+
+    #[test]
+    fn families_new_in_this_build_are_known_and_refused() {
+        type Case<'a> = (&'a [&'a str], &'a str, &'a str);
+        let cases: &[Case] = &[
+            (&["positive_conditioning", "lq_proj_in.conv1.weight"], "relay_vsr", "not_image_model"),
+            (&["condition_encoder.projection.weight", "residual_projection.weight"], "relay_vsr", "not_image_model"),
+            (&["time_embed_table", "visual_transformer_blocks.0.visual_modulation_table"], "kandinsky_imagesr", "not_image_model"),
+            (&["vid_in.proj.weight", "blocks.0.attn.rope.rope.freqs", "positive_conditioning"], "seedvr2", "not_image_model"),
+            (&["transformer_blocks.3.img_mlp.experts.gate_up_proj", "img_in.weight", "time_text_embed.timestep_embedder.linear_1.weight"], "nucleus_image", "unsupported_family"),
+            // Before Ideogram 4, whose own marker it carries too.
+            (&["reference_latent_indicator.weight", "ref_latent_proj.weight", "embed_image_indicator.weight"], "ideogram4_6", "unsupported_family"),
+            (&["video_patch_proj.weight", "condition_proj.weight"], "minimax_h3_image", "unsupported_family"),
+            (&["video_patch_proj.weight", "condition_proj.weight", "audio_patch_proj.weight"], "minimax_h3", "video_model"),
+        ];
+        for (names, version, code) in cases {
+            let hd = h(&names.iter().map(|n| (*n, &[1u64][..])).collect::<Vec<_>>());
+            assert_eq!(sd_version(&hd), Some(*version), "{names:?}");
+            assert_eq!(classify(&hd).unwrap_err().code, *code, "{names:?}");
+        }
+        let h3 = |wide| h(&[("model.diffusion_model.video_patch_proj.weight", &[1]), ("model.diffusion_model.condition_proj.weight", &[1]), ("model.diffusion_model.audio_patch_proj.weight", &[1]), ("vae.decoder.proj_out.weight", &[1, wide])]);
+        assert_eq!((sd_version(&h3(768)), sd_version(&h3(96))), (Some("p_h3_image"), Some("minimax_h3")));
+        let ti2v = h(&[("patch_embedding.weight", &[2, 2, 1, 147456]), ("blocks.0.attn1.norm_k.weight", &[1])]);
+        assert_eq!((sd_version(&ti2v), classify(&ti2v).unwrap_err().code), (Some("wan2_2_ti2v"), "video_model"));
     }
 }

@@ -215,10 +215,11 @@ fn progress_of(ev: &Value) -> (f64, String) {
             let (n, t) = (ev["step"].as_f64().unwrap_or(0.0), ev["total"].as_f64().unwrap_or(1.0).max(1.0));
             (5.0 + 90.0 * n / t, format!("Developing {n}/{t}"))
         }
+        "installing_runtime" => (0.0, crate::runtime_words(ev)),
         "starting" => (1.0, "Warming up the model".into()),
         "switching_model" => (1.0, "Switching model".into()),
         "conditioning" => (4.0, "Reading the prompt".into()),
-        "preparing" | "vae_encode" => (3.0, "Reading the input image".into()),
+        "vae_encode" => (3.0, "Reading the input image".into()),
         "vae_decode" => (96.0, "Finishing".into()),
         "encoding" => (98.0, "Saving".into()),
         other => (1.0, other.to_string()),

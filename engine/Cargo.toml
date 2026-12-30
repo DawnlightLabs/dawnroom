@@ -36,7 +36,7 @@ zip = { version = "9.6.0", default-features = false, features = ["deflate"] }
 [target."cfg(windows)".dependencies]
 # DXGI adapter list (every GPU vendor), memory status and free disk space.
 windows = { version = "0.62.2", features = ["Win32_Graphics_Dxgi", "Win32_Foundation", "Win32_System_SystemInformation", "Win32_Storage_FileSystem"] }
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_Security", "Win32_System_Console", "Win32_System_Power"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading", "Win32_Security", "Win32_System_Console", "Win32_System_Power"] }
 
 [target."cfg(unix)".dependencies]
 libc = "0.2"
