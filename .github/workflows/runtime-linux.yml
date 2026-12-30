@@ -1,0 +1,44 @@
+# Builds our stable-diffusion.cpp Vulkan runtime for Linux on Ubuntu 22.04 (glibc 2.35) and tests it in
+# clean containers. Started by hand. It only uploads the zip and its sha256 as an artifact; publishing
+# them in a release and pointing registry/runtimes/linux-vulkan.toml at them is a separate, manual step.
+name: Linux runtime
+
+on:
+  workflow_dispatch:
+    inputs:
+      sd_tag:
+        description: "stable-diffusion.cpp release tag"
+        required: true
+        default: master-1307-0a45f1e
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test (Vulkan, x86_64)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build image
+        env:
+          SD_TAG: ${{ inputs.sd_tag }}
+        run: docker build -t dawnroom-linux-runtime --build-arg SD_TAG="$SD_TAG" engine/scripts/linux-runtime
+
+      # build.sh fails if anything needs a glibc newer than 2.35.
+      - name: Build the zip
+        run: docker run --rm -v "$PWD/out:/out" dawnroom-linux-runtime
+
+      - name: Test in clean containers
+        run: |
+          for image in ubuntu:22.04 debian:12; do
+            docker run --rm -v "$PWD/engine/scripts/linux-runtime/test.sh:/test.sh:ro" -v "$PWD/out:/out:ro" "$image" bash /test.sh
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: runtime-linux-vulkan
+          path: out/
+          if-no-files-found: error
