@@ -80,7 +80,7 @@ You don't need to know what a checkpoint is. **Auto** picks the model for you, s
 You can still pick any model yourself.
 
 ### A model library that answers "will it run on my machine?"
-- **34 well-known models** that run on the pinned stable-diffusion.cpp runtime: Z-Image, FLUX.1 / FLUX.2 / FLUX.3, Qwen-Image and Qwen-Image-Edit, Stable Diffusion 1.5 / SDXL / 3.5, Chroma, HiDream, LongCat, ERNIE, PixArt-Σ and more.
+- **36 well-known models** that run on the pinned stable-diffusion.cpp runtime: Z-Image, FLUX.1 / FLUX.2 / FLUX.3, Qwen-Image and Qwen-Image-Edit, Stable Diffusion 1.5 / SDXL / 3.5, Chroma, HiDream, LongCat, ERNIE, PixArt-Σ and more.
 - **Fit for your hardware.** Each model shows whether it fits your GPU, runs with **RAM offload** (slower), or needs more memory.
 - **Size tags**, like Ollama: `z-image-turbo:q4`, `:q8`. A bare name picks the tag that suits your machine.
 - **Licences shown plainly.** Commercial-use, restricted and non-commercial models are labelled. For models whose official repo is gated, Dawnroom shows the original licence and asks you to accept it before downloading.
@@ -153,9 +153,11 @@ The full library, with fit for your own card, is at [dawnroom.dawnlightlabs.com/
 | FLUX.3 Image klein base | generate, edit | FLUX-Kommunity (restricted) \* | 6.3 GB | 7.9 GB est. |
 | HiDream-O1-Image Dev | generate | MIT | 16.4 GB | 17.2 GB est. |
 | Ideogram 4 | generate | Ideogram (non-commercial) \* | 16.7 GB | 17.5 GB est. |
+| Ideogram 4.6 dev | generate, edit | Ideogram-4.6 (restricted) \* | 11.2 GB | 12.4 GB est. |
 | Krea 2 Turbo | generate | Krea-2-Community (restricted) \* | 10.0 GB | 11.3 GB est. |
 | LongCat-Image | generate | Apache-2.0 | 8.7 GB | 9.5 GB |
 | MOSS-Image | generate | Apache-2.0 | 9.4 GB | 10.7 GB est. |
+| Nucleus-Image | generate | Apache-2.0 | 18.0 GB | 18.7 GB est. |
 | Ovis-Image 7B | generate | Apache-2.0 | 9.7 GB | 11.0 GB est. |
 | PixArt-Σ | generate | OpenRAIL++ (use restrictions) | 7.7 GB | 9.1 GB est. |
 | Qwen-Image | generate | Apache-2.0 | 18.0 GB | 18.3 GB |

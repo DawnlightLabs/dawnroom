@@ -121,7 +121,7 @@ pub fn pick(task: Task, cands: &[Candidate], loaded: Option<&str>, timing: &dyn 
         parts.push("runs with RAM offload (slower)".into());
     }
     if !c.m.licence.commercial {
-        parts.push("non-commercial licence".into());
+        parts.push(if c.m.licence.use_restrictions { "restricted licence" } else { "non-commercial licence" }.into());
     }
     parts.push(match timing(c.m) {
         Some(t) => t.about(),

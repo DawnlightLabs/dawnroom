@@ -263,7 +263,7 @@ const canGenerate = (m.tasks ?? ['generate']).includes('generate');
         {canGenerate && <Command cmd={`${BIN} run --model ${pullId} "a lighthouse at first light"`} />}
         {canEdit && <Command cmd={`${BIN} run --model ${pullId} "make it night" --image photo.png`} />}
       </div>
-      <p class="mt-3 text-[14px] text-muted">{`Auto picks it by itself when it's the best fit for the job on your machine; name it to use it anyway.`} In Studio, choose it in the composer's model switcher{canEdit ? ', on the Generate or Edit tab' : ''}.</p>
+      <p class="mt-3 text-[14px] text-muted">{m.tier === 'tested' ? `Auto picks it by itself when it's the best fit for the job on your machine; name it to use it anyway.` : `Auto doesn't pick this one by itself, so name it.`} In Studio, choose it in the composer's model switcher{canEdit ? ', on the Generate or Edit tab' : ''}.</p>
     </section>
   </article>
   <FitBadges />

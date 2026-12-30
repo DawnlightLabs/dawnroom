@@ -250,7 +250,7 @@ function ModelRow({ card, task, narrow, selected, onOpen, onDownload }: { card: 
   const fit = fitFor(m, t);
   const status = stateLine(m, pulls[m.id] ?? m.pull, queue.includes(m.id));
   const size = card.variants.length > 1 ? `${bytes(smallest(card))}–${bytes(largest(card))}` : bytes(m.size_bytes);
-  const facts = [tasksOf(m).length > 1 ? 'Generate + Edit' : tasksOf(m)[0] === 'edit' ? 'Edit' : 'Generate', m.custom ? 'Custom' : null, isClean(m) ? null : m.licence.spdx === 'NOASSERTION' ? 'no licence stated' : m.licence.commercial ? 'use restrictions' : 'non-commercial'].filter(Boolean).join(' · ');
+  const facts = [tasksOf(m).length > 1 ? 'Generate + Edit' : tasksOf(m)[0] === 'edit' ? 'Edit' : 'Generate', m.custom ? 'Custom' : null, isClean(m) ? null : m.licence.spdx === 'NOASSERTION' ? 'no licence stated' : m.licence.commercial ? 'use restrictions' : m.licence.use_restrictions ? 'restricted' : 'non-commercial'].filter(Boolean).join(' · ');
   return (
     <div
       role="button"

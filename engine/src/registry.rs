@@ -681,12 +681,13 @@ mod tests {
     #[test]
     fn every_manifest_in_registry_is_valid() {
         let reg = Registry::load_dir(&repo_registry()).unwrap();
-        assert_eq!(reg.families().len(), 34);
+        assert_eq!(reg.families().len(), 36);
         // Edit models edit; FLUX.2/3 klein do both; the rest generate.
         for f in ["qwen-image-edit-2511", "flux1-kontext-dev", "fibo2-edit-turbo"] {
             assert_eq!(reg.variants(f)[0].tasks, [Task::Edit], "{f}");
         }
         assert_eq!(reg.get("flux2-klein-4b:q8").unwrap().tasks, [Task::Generate, Task::Edit]);
+        assert_eq!(reg.get("ideogram4-6:q4").unwrap().tasks, [Task::Generate, Task::Edit]);
         assert_eq!(reg.get("z-image-turbo:q4").unwrap().tasks, [Task::Generate]);
         assert!(reg.get("qwen-image-edit-2511:q4").unwrap().defaults.server_flags.contains(&"qwen_image_zero_cond_t=true".to_string()));
         for m in &reg.models {

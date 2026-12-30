@@ -11,7 +11,7 @@
 #            only use models that are commercially clean for everyone.
 # Mirrors: leejet, QuantStack, unsloth, city96, Comfy-Org, the model's own org, and the uploaders
 # sd.cpp's own docs point to at the pinned commit (mradermacher, second-state, silveroxides, vantagewithai,
-# realrebelai). Never a fine-tune, merge or uncensored model (RealVisXL is the one exception).
+# realrebelai, stduhpf). Never a fine-tune, merge or uncensored model (RealVisXL is the one exception).
 
 # Where each re-hosted file's bytes come from (generator: "provenance" in every manifest file).
 # "=<org>/<repo>/<path>": the same bytes as that official file; the generator compares the sha256
@@ -445,6 +445,43 @@ q4 = [
   { role = "diffusion_model", repo = "leejet/ideogram-4-GGUF", path = "ideogram4-Q4_0.gguf" },
   { role = "uncond_diffusion_model", repo = "leejet/ideogram-4-GGUF", path = "ideogram4_uncond-Q4_0.gguf" },
 ]
+
+[[model]]
+id = "ideogram4-6"
+name = "Ideogram 4.6 dev"
+tagline = "Precise edits, one change at a time, and strong lettering. Revenue-capped licence."
+tags = ["text"]
+tasks = ["generate", "edit"]
+recipe = "ideogram4-6"
+original = "ideogram-ai/Ideogram-4.6-dev"
+# The HF licence text is gated; read from the same file in Ideogram's public repo (github.com/ideogram-oss/ideogram4.6, model_licenses/).
+licence = { spdx = "LicenseRef-Ideogram-4.6-Non-Commercial", name = "Ideogram 4.6 Non-Commercial Model Agreement", url = "https://ideogram.ai/legal/ideogram-4-6-non-commercial-model-agreement/", commercial = false, use_restrictions = true, note = "Commercial use only under US$1M annual revenue, affiliates and clients included (section 2(b)); above that you need an agreement with Ideogram. Acceptable Use Policy applies." }
+files = [
+  { role = "llm", repo = "Qwen/Qwen3-VL-8B-Instruct-GGUF", path = "Qwen3VL-8B-Instruct-Q4_K_M.gguf" },
+  { role = "vae", repo = "Comfy-Org/Flux-2-Klein-4B", path = "split_files/vae/flux2-vae.safetensors" },
+]
+[model.variants]
+q4 = [{ role = "diffusion_model", repo = "leejet/Ideogram-4.6-dev-GGUF", path = "ideogram_4.6-Q4_K_M.gguf" }]
+q8 = [{ role = "diffusion_model", repo = "leejet/Ideogram-4.6-dev-GGUF", path = "ideogram_4.6-Q8_0.gguf" }]
+
+[[model]]
+id = "nucleus-image"
+name = "Nucleus-Image"
+tagline = "A 17B mixture-of-experts model that uses about 2B at each step. Apache-2.0."
+tags = ["photo", "big"]
+recipe = "nucleus-image"
+original = "NucleusAI/Nucleus-Image"
+files = [
+  { role = "llm", repo = "Qwen/Qwen3-VL-8B-Instruct-GGUF", path = "Qwen3VL-8B-Instruct-Q4_K_M.gguf" },
+  { role = "vae", repo = "QuantStack/Qwen-Image-GGUF", path = "VAE/Qwen_Image-VAE.safetensors" },
+]
+[model.variants]
+q5 = [{ role = "diffusion_model", repo = "stduhpf/Nucleus-Image-sdcpp", path = "Nucleus-Image-Q5_1.gguf" }]
+q8 = [{ role = "diffusion_model", repo = "stduhpf/Nucleus-Image-sdcpp", path = "Nucleus-Image-Q8_0.gguf" }]
+
+# Left out on purpose (checked 2026-12-30):
+# - MiniMax-H3-Image: its licence doesn't cover use in the EU, the UK, South Korea or the USA.
+# - Krea 2 Raw: Krea says "train on Raw and run on Turbo", and Turbo is here.
 
 [[model]]
 id = "fibo2-dev"

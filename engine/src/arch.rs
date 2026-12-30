@@ -409,6 +409,8 @@ fn family_for(version: &'static str, map: &Names) -> Option<Family> {
         "krea2" => fam("Krea 2", Some("krea2-turbo")),
         "hidream_o1" => fam("HiDream-O1-Image", Some("hidream-o1-dev")),
         "ideogram4" => fam("Ideogram 4", Some("ideogram4")),
+        "ideogram4_6" => fam("Ideogram 4.6", Some("ideogram4-6")),
+        "nucleus_image" => fam("Nucleus-Image", Some("nucleus-image")),
         "fibo2" => fam("Fibo 2.0", Some("fibo2-dev")),
         "moss_image" => fam("MOSS-Image", Some("moss-image")),
         _ => None,
@@ -523,6 +525,10 @@ mod tests {
             (&[("double_blocks.0.img_attn.qkv.weight", &[3072]), ("distilled_guidance_layer.in_proj.weight", &[64])], "chroma", Some("chroma1-hd")),
             (&[("layers.0.adaLN_sa_ln.weight", &[4096])], "ernie_image", Some("ernie-image")),
             (&[("t_block.1.weight", &[1152]), ("x_embedder.proj.weight", &[1152])], "pixart", Some("pixart-sigma")),
+            // Before Ideogram 4, whose own marker it carries too.
+            (&[("reference_latent_indicator.weight", &[1]), ("ref_latent_proj.weight", &[1]), ("embed_image_indicator.weight", &[1])], "ideogram4_6", Some("ideogram4-6")),
+            (&[("embed_image_indicator.weight", &[1])], "ideogram4", Some("ideogram4")),
+            (&[("transformer_blocks.3.img_mlp.experts.gate_up_proj", &[1]), ("img_in.weight", &[1]), ("time_text_embed.timestep_embedder.linear_1.weight", &[1])], "nucleus_image", Some("nucleus-image")),
         ];
         for (names, version, base) in cases {
             let hd = h(names);
@@ -596,9 +602,6 @@ mod tests {
             (&["condition_encoder.projection.weight", "residual_projection.weight"], "relay_vsr", "not_image_model"),
             (&["time_embed_table", "visual_transformer_blocks.0.visual_modulation_table"], "kandinsky_imagesr", "not_image_model"),
             (&["vid_in.proj.weight", "blocks.0.attn.rope.rope.freqs", "positive_conditioning"], "seedvr2", "not_image_model"),
-            (&["transformer_blocks.3.img_mlp.experts.gate_up_proj", "img_in.weight", "time_text_embed.timestep_embedder.linear_1.weight"], "nucleus_image", "unsupported_family"),
-            // Before Ideogram 4, whose own marker it carries too.
-            (&["reference_latent_indicator.weight", "ref_latent_proj.weight", "embed_image_indicator.weight"], "ideogram4_6", "unsupported_family"),
             (&["video_patch_proj.weight", "condition_proj.weight"], "minimax_h3_image", "unsupported_family"),
             (&["video_patch_proj.weight", "condition_proj.weight", "audio_patch_proj.weight"], "minimax_h3", "video_model"),
         ];

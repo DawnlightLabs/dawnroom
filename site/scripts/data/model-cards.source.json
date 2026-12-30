@@ -747,5 +747,38 @@
       "https://tongyi-mai.github.io/Z-Image-blog/"
     ],
     "notes": ""
+  },
+  "ideogram4-6": {
+    "card": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev",
+    "site": "https://ideogram.ai/models/4.6-dev/",
+    "uses": [
+      "Precise edits: change one thing, keep the rest",
+      "Lettering, posters and logos",
+      "Recolouring products and swapping materials"
+    ],
+    "avoid": [
+      "Commercial use at US$1M or more in yearly revenue"
+    ],
+    "sources": [
+      "https://github.com/ideogram-oss/ideogram4.6",
+      "https://ideogram.ai/models/4.6-dev/"
+    ],
+    "notes": "Gated repo; read from Ideogram's public GitHub repo and model page. No images: restricted licence."
+  },
+  "nucleus-image": {
+    "card": "https://huggingface.co/NucleusAI/Nucleus-Image",
+    "site": "https://withnucleus.ai/image",
+    "uses": [
+      "Portraits and people",
+      "Fantasy, surreal and nature scenes",
+      "Prompts where the position of things matters"
+    ],
+    "avoid": [
+      "Editing: it only generates"
+    ],
+    "sources": [
+      "https://huggingface.co/NucleusAI/Nucleus-Image"
+    ],
+    "notes": "The card's showcase images return 403 (checked 2026-12-30)."
   }
 }

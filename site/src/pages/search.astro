@@ -33,7 +33,7 @@ const row = (m: Model) => {
   const meas = (m.measured ?? []).filter((x) => !x.integrated && (x.task ?? 'generate') === t);
   const need = meas.length ? { mib: Math.max(...meas.map((x) => x.need_mib ?? x.peak_vram_mib)), est: false } : { mib: estimateMib(m.bytes), est: true };
   const sizes = m.variants.length > 1 ? `${gb(smallest(m))}–${gb(Math.max(...m.variants.map((v) => v.bytes)))}` : gb(m.bytes);
-  const facts = [taskOf(m).length > 1 ? 'Generate + Edit' : taskOf(m)[0] === 'edit' ? 'Edit' : 'Generate', m.variants.map((v) => v.tag).filter(Boolean).join(' · '), clean(m) ? null : m.licence.commercial ? 'restrictions' : 'non-commercial'].filter(Boolean).join(' · ');
+  const facts = [taskOf(m).length > 1 ? 'Generate + Edit' : taskOf(m)[0] === 'edit' ? 'Edit' : 'Generate', m.variants.map((v) => v.tag).filter(Boolean).join(' · '), clean(m) ? null : m.licence.commercial ? 'restrictions' : m.licence.use_restrictions ? 'restricted' : 'non-commercial'].filter(Boolean).join(' · ');
   return { m, need, sizes, facts, stock: stockOf(m.id), thumb: m.samples[0]?.file.replace('/samples/', '/samples/thumb/') ?? (cards as Record<string, { thumb: string | null }>)[m.id]?.thumb ?? undefined, mono: m.name.replace(/[^A-Za-z0-9 .]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') };
 };
 // The three picks first, then by name.
