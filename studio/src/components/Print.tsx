@@ -4,7 +4,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { api, editThis, go, retry, sameSeed, useApp, vary, view, type Group, type Print } from '../app/state';
-import { filmEdge, recipeText, stageLabel, stageProgress } from '../lib/format';
+import { filmEdge, lineProgress, recipeText, stageLabel, stageProgress } from '../lib/format';
 import { Grain } from './Moments';
 import { Button, cx, Icon, IconButton, useCopy } from './ui';
 
@@ -75,9 +75,8 @@ function Finished({ print, fresh }: { print: Print; fresh: boolean }) {
  */
 function Developing({ print }: { print: Print }) {
   const p = print.progress;
-  const fraction = stageProgress(p);
   return (
-    <div role="img" aria-label={stageLabel(p)} className="developing absolute inset-0" style={{ '--p': fraction } as CSSProperties}>
+    <div role="img" aria-label={stageLabel(p)} className="developing absolute inset-0" style={{ '--p': stageProgress(p) } as CSSProperties}>
       {print.preview && <img src={print.preview} alt="" draggable={false} className="preview" />}
       <div className="tint" />
       <Grain />
@@ -87,7 +86,7 @@ function Developing({ print }: { print: Print }) {
         </div>
       )}
       <div className="absolute inset-x-0 bottom-0 h-[3px] bg-text/10">
-        <div className="h-full bg-safelight transition-[width] duration-500" style={{ width: `${fraction * 100}%` }} />
+        <div className="h-full bg-safelight transition-[width] duration-500" style={{ width: `${lineProgress(p) * 100}%` }} />
       </div>
     </div>
   );
@@ -98,7 +97,7 @@ function RunningCaption({ print }: { print: Print }) {
   return (
     <figcaption className="edge flex justify-between gap-3" aria-live="polite">
       <span>{print.stopping ? 'Stopping…' : stageLabel(print.progress)}</span>
-      <span className="text-muted">{elapsed} s</span>
+      <span className="shrink-0 text-muted">{elapsed} s</span>
     </figcaption>
   );
 }

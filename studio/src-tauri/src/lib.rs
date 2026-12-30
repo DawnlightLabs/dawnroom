@@ -3,6 +3,8 @@
 //! detached, no console window, stdio to a log file. It also owns the two things only the
 //! desktop app has: its WebView cache and the folder picker (the dialog plugin).
 
+mod leftovers;
+mod log;
 mod signin;
 mod tray;
 mod updates;
@@ -170,6 +172,7 @@ pub fn run() {
         .manage(updates::Pending::default())
         .setup(|app| {
             tray::build(app.handle())?;
+            leftovers::clean_later(app.package_info().name.clone());
             // The window starts hidden (tauri.conf.json); started at sign-in it stays in the tray.
             if !std::env::args().any(|a| a == "--hidden") {
                 tray::show(app.handle());

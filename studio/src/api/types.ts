@@ -39,12 +39,15 @@ export interface Job {
   parent_id?: string | null;
 }
 
-export type Stage = 'installing_runtime' | 'starting' | 'switching_model' | 'preparing' | 'vae_encode' | 'conditioning' | 'sampling' | 'vae_decode' | 'encoding';
+export type Stage = 'installing_runtime' | 'starting' | 'switching_model' | 'vae_encode' | 'conditioning' | 'sampling' | 'vae_decode' | 'encoding';
 
 export interface Progress {
   stage: Stage | (string & {});
   step: number | null;
   total: number | null;
+  /** The runtime's whole download, only while `installing_runtime` (engines before 0.1.2 don't say). */
+  bytes?: number;
+  total_bytes?: number;
 }
 
 export interface JobView extends Job {

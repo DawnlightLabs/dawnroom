@@ -524,7 +524,7 @@ function Background() {
         />
         <div className="-mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px]">
           <span className={cx('edge', b.ready ? 'text-text' : 'text-muted')}>{status}</span>
-          {inTauri && b.updates && b.checkFailed && !b.checking && <span className="edge text-muted">The last check couldn't reach GitHub.</span>}
+          {inTauri && b.updates && b.fails > 0 && !b.checking && <span className="edge text-muted">The last check couldn't reach GitHub.</span>}
           {b.ready &&
             (wait ? (
               <span className="edge text-muted">Restart {wait}.</span>

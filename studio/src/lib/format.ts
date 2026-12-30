@@ -60,13 +60,16 @@ export function aspectFor(width: number, height: number, aspects: Aspect[]): str
 export function stageLabel(p: Progress | null): string {
   switch (p?.stage) {
     case 'installing_runtime':
-      return 'Installing the image runtime';
+      if (p.bytes == null || !p.total_bytes) return 'Installing the image runtime';
+      return p.bytes < p.total_bytes ? `Downloading the image runtime · ${bytes(p.bytes)} of ${bytes(p.total_bytes)}` : 'Unpacking the image runtime';
     case 'starting':
       return 'Loading the model';
     case 'switching_model':
       return 'Switching models';
     case 'conditioning':
       return 'Reading the prompt';
+    case 'vae_encode':
+      return 'Reading the input image';
     case 'sampling':
       return p.step != null && p.total != null ? `Developing ${p.step}/${p.total}` : 'Developing';
     case 'vae_decode':
@@ -83,6 +86,12 @@ export function stageProgress(p: Progress | null): number {
   if (p.stage === 'vae_decode' || p.stage === 'encoding') return 1;
   if (p.stage === 'sampling' && p.step != null && p.total) return Math.min(1, p.step / p.total);
   return 0;
+}
+
+/** 0..1 along the print's progress line: the runtime's download while it installs, then the sampling steps. */
+export function lineProgress(p: Progress | null): number {
+  if (p?.stage === 'installing_runtime' && p.bytes != null && p.total_bytes) return Math.min(1, p.bytes / p.total_bytes);
+  return stageProgress(p);
 }
 
 /** Bytes done and still to go across every file of a pull, from the engine's per-file progress. */

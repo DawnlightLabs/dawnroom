@@ -764,7 +764,8 @@ export async function stopGroup(group: Group) {
   updateGroup(group.id, (g) => ({ ...g, waitingFor: null }));
 }
 
-function applyEvent(key: string, e: JobEvent) {
+/** Applies one event of a job's stream to its print. */
+export function applyEvent(key: string, e: JobEvent) {
   const p = findPrint(key);
   if (!p) return;
   switch (e.type) {
@@ -777,7 +778,7 @@ function applyEvent(key: string, e: JobEvent) {
       updatePrint(key, { status: 'running', runningSince: Date.now() });
       break;
     case 'progress':
-      updatePrint(key, { status: 'running', runningSince: p.runningSince ?? Date.now(), progress: { stage: e.stage, step: e.step, total: e.total } });
+      updatePrint(key, { status: 'running', runningSince: p.runningSince ?? Date.now(), progress: { stage: e.stage, step: e.step, total: e.total, bytes: e.bytes, total_bytes: e.total_bytes } });
       break;
     case 'preview':
       updatePrint(key, { preview: `data:image/png;base64,${e.b64_png}` });

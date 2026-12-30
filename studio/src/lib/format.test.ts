@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Job, PullProgress } from '../api/types';
-import { bytes, duration, eta, filmEdge, pullTotals, recipeText, shortGpu, stageProgress, pausedLabel, vram, waitLabel } from './format';
+import { bytes, duration, eta, filmEdge, lineProgress, pullTotals, recipeText, shortGpu, stageLabel, stageProgress, pausedLabel, vram, waitLabel } from './format';
 
 const job: Job = {
   id: 'j1',
@@ -57,6 +57,24 @@ describe('format', () => {
     expect(stageProgress({ stage: 'conditioning', step: null, total: null })).toBe(0);
     expect(stageProgress({ stage: 'sampling', step: 2, total: 8 })).toBe(0.25);
     expect(stageProgress({ stage: 'vae_decode', step: null, total: null })).toBe(1);
+  });
+
+  it('shows how far the image runtime is, and says when it unpacks', () => {
+    const at = (b?: number, t?: number) => ({ stage: 'installing_runtime', step: null, total: null, bytes: b, total_bytes: t });
+    expect(stageLabel(at(120_000_000, 1_013_784_005))).toBe('Downloading the image runtime · 120 MB of 1.0 GB');
+    expect(lineProgress(at(250, 1000))).toBe(0.25);
+    expect(stageProgress(at(250, 1000))).toBe(0); // the picture itself hasn't started to develop
+    expect(stageLabel(at(1000, 1000))).toBe('Unpacking the image runtime');
+    expect(lineProgress(at(1000, 1000))).toBe(1);
+    // An older engine sends no numbers: as before.
+    expect(stageLabel(at())).toBe('Installing the image runtime');
+    expect(lineProgress(at())).toBe(0);
+    expect(stageLabel(at(0, 0))).toBe('Installing the image runtime');
+  });
+
+  it('has plain words for reading an edit\'s input, and the line follows the steps', () => {
+    expect(stageLabel({ stage: 'vae_encode', step: null, total: null })).toBe('Reading the input image');
+    expect(lineProgress({ stage: 'sampling', step: 2, total: 8 })).toBe(0.25);
   });
 });
 
