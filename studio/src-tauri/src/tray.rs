@@ -101,9 +101,7 @@ pub(crate) fn quit(app: &AppHandle) {
     std::thread::spawn(move || {
         crate::stop_engine();
         // A downloaded update installs now, without reopening Studio (Windows exits inside).
-        if let Err(e) = crate::updates::install(&app, false) {
-            eprintln!("update not installed: {e}");
-        }
+        let _ = crate::updates::install(&app, false); // a failure is in Studio's log
         app.exit(0);
     });
 }

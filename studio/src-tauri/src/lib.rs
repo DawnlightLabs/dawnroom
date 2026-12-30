@@ -4,6 +4,7 @@
 //! desktop app has: its WebView cache and the folder picker (the dialog plugin).
 
 mod leftovers;
+mod log;
 mod signin;
 mod tray;
 mod updates;

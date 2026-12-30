@@ -11,7 +11,7 @@ import { hideWindow, inTauri, signInGet, signInSet, updateCheck, updateInstall, 
 interface Saved {
   /** Update automatically (on unless turned off in Settings). */
   updates: boolean;
-  /** When the last check answered (ms). */
+  /** When a check last answered "nothing newer" (ms). Not set for an update that's found: it only waits in memory, so if Studio is killed before it installs, the next start looks again at once. */
   lastCheck: number;
   /** The one-time "Dawnroom keeps running in the tray" line has been shown. */
   trayNoted: boolean;
@@ -21,14 +21,19 @@ interface Live {
   /** A newer version, downloaded and waiting to install. */
   ready: string | null;
   checking: boolean;
-  checkFailed: boolean;
+  /** Checks that failed in a row, and when the last one did (ms). */
+  fails: number;
+  failedAt: number;
   installing: boolean;
   closeAsk: boolean;
   signIn: boolean | null;
 }
 
 const KEY = 'studio.background';
-const DAY = 24 * 3600 * 1000;
+const MINUTE = 60 * 1000;
+const DAY = 24 * 60 * MINUTE;
+/** How long to wait after the first, second and third failure in a row; after that, an hour. */
+const RETRY = [MINUTE, 5 * MINUTE, 15 * MINUTE];
 
 function load(): Saved {
   const base: Saved = { updates: true, lastCheck: 0, trayNoted: false };
@@ -40,7 +45,7 @@ function load(): Saved {
   }
 }
 
-export const bg = createStore<Saved & Live>({ ...load(), ready: null, checking: false, checkFailed: false, installing: false, closeAsk: false, signIn: null });
+export const bg = createStore<Saved & Live>({ ...load(), ready: null, checking: false, fails: 0, failedAt: 0, installing: false, closeAsk: false, signIn: null });
 export const useBg = <R>(select: (s: ReturnType<typeof bg.get>) => R) => useStore(bg, select);
 
 function save(p: Partial<Saved & Live>) {
@@ -55,28 +60,35 @@ function save(p: Partial<Saved & Live>) {
 
 // ---------- Updates ----------
 
-/** Checks (and downloads) when a day has passed since the last answer, or now with `force`. */
+/** Whether an automatic check should run now: a day after the last answer, or sooner after a failure. */
+export function checkDue(s: Pick<Saved & Live, 'updates' | 'lastCheck' | 'fails' | 'failedAt'>, now: number): boolean {
+  if (!s.updates) return false;
+  const [since, wait] = s.fails ? [now - s.failedAt, RETRY[s.fails - 1] ?? 60 * MINUTE] : [now - s.lastCheck, DAY];
+  return since >= wait || since < 0; // below 0: the clock was set back
+}
+
+/** Checks (and downloads) when one is due, or now with `force`. */
 export async function checkForUpdate(force = false) {
   const s = bg.get();
-  if (!inTauri || s.checking || s.ready || (!force && (!s.updates || Date.now() - s.lastCheck < DAY))) return;
+  if (!inTauri || s.checking || s.ready || (!force && !checkDue(s, Date.now()))) return;
   save({ checking: true });
   try {
     const ready = await updateCheck();
-    save({ ready, lastCheck: Date.now(), checking: false, checkFailed: false });
+    save({ ready, lastCheck: ready ? s.lastCheck : Date.now(), checking: false, fails: 0 });
   } catch {
-    // Offline or GitHub away: nothing in the app; Settings says so, and the next hour tries again.
-    save({ checking: false, checkFailed: true });
+    // Offline or GitHub away: Settings says so, Studio's log says why, and `checkDue` says when to try again.
+    save({ checking: false, fails: s.fails + 1, failedAt: Date.now() });
   }
 }
 
 export const setUpdates = (updates: boolean) => (save({ updates }), updates && void checkForUpdate(true));
 
-/** Picks up an update already downloaded this session, then checks now and every hour (each time only if a day has passed). */
+/** Picks up an update already downloaded this session, then looks every 15 seconds whether a check is due. */
 export function startUpdateChecks(): () => void {
   void updateReady().then((ready) => ready && save({ ready }), () => {});
   const first = setTimeout(() => void checkForUpdate(), 5000);
-  const hourly = setInterval(() => void checkForUpdate(), 3600 * 1000);
-  return () => (clearTimeout(first), clearInterval(hourly));
+  const every = setInterval(() => void checkForUpdate(), 15_000);
+  return () => (clearTimeout(first), clearInterval(every));
 }
 
 /** Why "Restart to update" has to wait, or null when it can go now. */
@@ -92,7 +104,7 @@ export async function restartToUpdate() {
   try {
     await updateInstall(); // Studio exits inside (Windows) or restarts (Linux)
   } catch {
-    save({ installing: false, ready: null, checkFailed: true });
+    save({ installing: false }); // it's still downloaded and waiting (the reason is in Studio's log)
   }
 }
 
