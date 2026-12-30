@@ -28,7 +28,7 @@ ChatGPT and Gemini made image generation effortless. Running open models on your
 - **MCP server**: agents like Claude Code and Codex can generate and edit images for you.
 - **OpenAI-compatible API** on `localhost`, so existing scripts and tools work as they are.
 
-> **Status:** v0.1.0 is out (2026-11-20). Windows is supported; Linux is experimental and needs glibc 2.43 or newer. v0.1.1 adds macOS on Apple silicon (experimental, macOS 26 or newer). Download it from the [latest release](https://github.com/DawnlightLabs/dawnroom/releases/latest) or use the install commands below. You can also build from source (see [Build from source](#build-from-source)).
+> **Status:** v0.1.1 is out (2026-12-30). Windows is supported; macOS on Apple silicon (macOS 26 or newer) and Linux (glibc 2.43 or newer) are experimental. Download it from the [latest release](https://github.com/DawnlightLabs/dawnroom/releases/latest) or use the install commands below. You can also build from source (see [Build from source](#build-from-source)).
 
 ## Install
 

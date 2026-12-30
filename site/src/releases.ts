@@ -23,17 +23,25 @@ export interface Release {
 export const RELEASES: Release[] = [
   {
     version: '0.1.1',
-    date: '2026-12-15',
+    date: '2026-12-30',
     summary: 'Dawnroom on the Mac: Apple silicon, through Metal.',
     notes: [
       'macOS on Apple silicon (M1 and newer), experimental: Studio, the CLI and the MCP server, running models on the Mac’s GPU through Metal. Needs macOS 26 or newer; Dawnroom checks and says so if yours is older.',
       'The engine asks Metal how much of the unified memory the GPU may use, and checks each model’s fit against that, not the whole number on the box.',
       'The install script works on a Mac too: it puts Studio in Applications in your home folder and dawnroom on your PATH.',
       'The Mac app isn’t notarized yet: the first time you open it from the .dmg, macOS asks you to allow it in System Settings, Privacy & Security. The install script avoids that.',
+      'Linux: first run always offers the root drive, so containers and live USBs no longer show no drive to choose.',
       'dawnroom doctor and /api/hardware show the macOS or glibc version the runtime is checked against.',
     ],
-    // Added from the built artifacts (size and sha256 from SHA256SUMS) when the release is published.
-    files: [],
+    files: [
+      { platform: 'macos', label: 'App (.dmg)', url: 'https://github.com/DawnlightLabs/dawnroom/releases/download/v0.1.1/Dawnroom_0.1.1_aarch64.dmg', bytes: 11522084, sha256: 'de69ff47a0a29bc86c94d221927f37becd048e5de426a336d47a638d5877566e' },
+      { platform: 'macos', label: 'CLI and engine (tar.gz)', url: 'https://github.com/DawnlightLabs/dawnroom/releases/download/v0.1.1/dawnroom-0.1.1-macos-arm64.tar.gz', bytes: 6004632, sha256: 'ef8ced0d8993e83bce9a84d5f52c48381a10c42fc727c6e42ffe6af26c418254' },
+      { platform: 'windows', label: 'Installer (x64)', url: 'https://github.com/DawnlightLabs/dawnroom/releases/download/v0.1.1/Dawnroom_0.1.1_x64-setup.exe', bytes: 7774700, sha256: '7a774008c387eb42e35c2b7751a268acd4b26b4464f0cfd57cf794456f4bb397' },
+      { platform: 'windows', label: 'CLI and engine (zip)', url: 'https://github.com/DawnlightLabs/dawnroom/releases/download/v0.1.1/dawnroom-0.1.1-windows-x64.zip', bytes: 5732509, sha256: 'eb79e6e4207c0a41a7e73f0784d06a49540ffb5d08eb33c37bf18c3a0bc57bc2' },
+      { platform: 'linux', label: 'AppImage (Studio + engine)', url: 'https://github.com/DawnlightLabs/dawnroom/releases/download/v0.1.1/Dawnroom_0.1.1_amd64.AppImage', bytes: 92916216, sha256: '9c1fd5630525d5f501452122b6c6b9370611a9aee47f47a3836e826ad9025eda' },
+      { platform: 'linux', label: '.deb (Studio + engine)', url: 'https://github.com/DawnlightLabs/dawnroom/releases/download/v0.1.1/Dawnroom_0.1.1_amd64.deb', bytes: 13550460, sha256: 'c5da0a714be52426586b353c1828dbb9606339a4992a1043505aeaa4617d23cf' },
+      { platform: 'linux', label: 'CLI and engine (tar.gz)', url: 'https://github.com/DawnlightLabs/dawnroom/releases/download/v0.1.1/dawnroom-0.1.1-linux-x64.tar.gz', bytes: 6629072, sha256: 'a75d8d73502781363c88bcd9e636b8fe304e5b5003f1215399873eb47d214504' },
+    ],
   },
   {
     version: '0.1.0',
