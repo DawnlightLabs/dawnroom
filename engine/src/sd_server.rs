@@ -129,18 +129,9 @@ impl SdServerBackend {
             .stdout(log)
             .stderr(log2)
             .kill_on_drop(true);
-        // No console: Ctrl-C must reach only the engine, which then stops the child itself.
-        #[cfg(windows)]
-        cmd.creation_flags(0x0800_0000 /* CREATE_NO_WINDOW */);
-
-        let child = cmd.spawn().map_err(|e| {
+        let child = self.spawn(&mut cmd).map_err(|e| {
             BackendError::with_message("backend_missing", format!("Couldn't start {} ({e}). Pull a model again to reinstall the runtime, or check the --sd-server path.", spec.exe.display()))
         })?;
-        #[cfg(windows)]
-        if let (Some(job), Some(h)) = (&self.job, child.raw_handle())
-            && let Err(e) = job.assign(h) {
-                eprintln!("[engine] warning: couldn't add sd-server to the Job Object ({e})");
-            }
         eprintln!("[engine] sd-server started (pid {:?}, port {port})", child.id());
         let base = format!("http://127.0.0.1:{port}");
         *self.running.lock().unwrap() = Some(Running { child, base: base.clone(), model: spec.id.clone(), exe: spec.exe.clone() });
@@ -166,6 +157,21 @@ impl SdServerBackend {
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
+    }
+
+    /// No console: Ctrl-C must reach only the engine, which then stops the child itself. With a Job
+    /// Object the child is in it before it runs, so a crashed engine can't leave it behind.
+    #[cfg(windows)]
+    fn spawn(&self, cmd: &mut Command) -> std::io::Result<Child> {
+        match &self.job {
+            Some(job) => job.spawn(cmd),
+            None => cmd.creation_flags(0x0800_0000 /* CREATE_NO_WINDOW */).spawn(),
+        }
+    }
+
+    #[cfg(not(windows))]
+    fn spawn(&self, cmd: &mut Command) -> std::io::Result<Child> {
+        cmd.spawn()
     }
 
     /// A request to the child failed: say whether it died or just didn't answer.
