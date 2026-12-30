@@ -109,7 +109,13 @@ pub fn parse_safetensors(b: &[u8]) -> Result<Header, Parse> {
             continue;
         }
         let shape: Vec<u64> = v["shape"].as_array().map(|a| a.iter().filter_map(|d| d.as_u64()).collect()).unwrap_or_default();
-        h.tensors.push((name.clone(), shape.into_iter().rev().collect()));
+        let mut ne: Vec<u64> = shape.into_iter().rev().collect();
+        // sd.cpp folds a 3D convolution's two channel dimensions into one.
+        if let [.., a, b] = ne[..] && ne.len() == 5 {
+            ne.truncate(3);
+            ne.push(a * b);
+        }
+        h.tensors.push((name.clone(), ne));
     }
     Ok(h)
 }
@@ -302,6 +308,8 @@ pub(crate) mod tests {
         assert_eq!(h.format, Format::Safetensors);
         assert_eq!(h.tensors[0].1, vec![3, 3, 4, 320]);
         assert_eq!(h.meta["modelspec.license"], "MIT");
+        let conv3d = parse(&safetensors(&[("patch_embedding.weight", &[3072, 48, 1, 2, 2])], &[], 0)).unwrap();
+        assert_eq!(conv3d.tensors[0].1, vec![2, 2, 1, 3072 * 48]);
         assert_eq!(parse(&b[..20]), Err(Parse::NeedBytes(h.header_bytes)));
     }
 

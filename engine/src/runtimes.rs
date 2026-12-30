@@ -20,16 +20,16 @@ const MARKER: &str = "runtime.json";
 pub const NVIDIA_DRIVERS: &str = "https://www.nvidia.com/en-us/drivers/";
 pub const AMD_DRIVERS: &str = "https://www.amd.com/en/support/download/drivers.html";
 pub const INTEL_DRIVERS: &str = "https://www.intel.com/content/www/us/en/support/detect.html";
-/// Oldest CUDA architecture the cuda12 build ships kernels for (build.yml at 465adf3: 61;70;…;120).
+/// Oldest CUDA architecture the cuda12 build ships kernels for (build.yml at 0a45f1e: 61;70;…;120).
 const MIN_COMPUTE_CAP: (u32, u32) = (6, 1);
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct RuntimeManifest {
     pub schema: u32,
-    /// Folder name under `<data>/runtimes/`, e.g. `sd-cpp-master-1086-465adf3-windows-cuda12`.
+    /// Folder name under `<data>/runtimes/`, e.g. `sd-cpp-master-1307-0a45f1e-windows-cuda12`.
     pub id: String,
-    /// What model manifests name in `backend`, e.g. `sd-cpp@master-1086-465adf3`.
+    /// What model manifests name in `backend`, e.g. `sd-cpp@master-1307-0a45f1e`.
     pub runtime: String,
     /// `windows-cuda12`, `windows-vulkan`, `linux-vulkan`, `macos-metal`.
     pub build: String,
@@ -242,7 +242,7 @@ pub fn pick(hw: &Hardware, builds: &[RuntimeManifest], force_gpu: Option<&str>, 
         && version_lt(have, min)
     {
         choice.status = Status::GlibcTooOld;
-        choice.message = Some(format!("This Linux runtime needs glibc {min} or newer (Ubuntu 26.04, current Fedora or Arch); you have {have}."));
+        choice.message = Some(format!("This Linux runtime needs glibc {min} or newer (Ubuntu 24.04, Debian 13, Fedora 39 or later); you have {have}."));
         return choice;
     }
     // The macOS build is linked for a recent macOS; on an older one it can't start either.
@@ -309,6 +309,9 @@ pub struct Step {
     pub stage: &'static str,
     pub bytes: u64,
     pub total: u64,
+    /// The whole install's download so far and in all, every file counted.
+    pub done_bytes: u64,
+    pub all_bytes: u64,
     pub speed_bps: u64,
     /// Set while the download waits to retry (stage "waiting").
     pub wait: Option<Wait>,
@@ -520,9 +523,11 @@ impl Runtimes {
     async fn install(&self, m: &RuntimeManifest, cancel: &AtomicBool, on_step: &(dyn Fn(Step) + Send + Sync)) -> Result<(), BackendError> {
         let count = m.files.len();
         let dl = self.downloads();
+        let all_bytes = m.files.iter().map(|f| f.size).sum();
         for (i, f) in m.files.iter().enumerate() {
             let zip = dl.join(&f.name);
-            let step = |stage, bytes, speed_bps, wait| on_step(Step { file: format!("runtime/{}", f.name), file_index: i, file_count: count, stage, bytes, total: f.size, speed_bps, wait });
+            let before: u64 = m.files[..i].iter().map(|f| f.size).sum();
+            let step = |stage, bytes, speed_bps, wait| on_step(Step { file: format!("runtime/{}", f.name), file_index: i, file_count: count, stage, bytes, total: f.size, done_bytes: before + bytes, all_bytes, speed_bps, wait });
             // A finished zip from an interrupted install (or an import) is re-checked, not re-downloaded.
             if zip.is_file() && std::fs::metadata(&zip).map(|x| x.len()).unwrap_or(0) == f.size {
                 step("verifying", 0, 0, None);
@@ -547,7 +552,7 @@ impl Runtimes {
         let tmp = self.dir.join(format!(".unpack-{}", m.id));
         let _ = std::fs::remove_dir_all(&tmp);
         for (i, f) in m.files.iter().enumerate() {
-            on_step(Step { file: format!("runtime/{}", f.name), file_index: i, file_count: count, stage: "unpacking", bytes: 0, total: f.unpacked_size, speed_bps: 0, wait: None });
+            on_step(Step { file: format!("runtime/{}", f.name), file_index: i, file_count: count, stage: "unpacking", bytes: 0, total: f.unpacked_size, done_bytes: all_bytes, all_bytes, speed_bps: 0, wait: None });
             let (zip, to) = (dl.join(&f.name), tmp.clone());
             tokio::task::spawn_blocking(move || unzip(&zip, &to)).await.map_err(|e| err("disk_error", e.to_string()))?.map_err(|e| err("disk_error", format!("Couldn't unpack {} ({e}). Check free disk space and try again.", f.name)))?;
         }
@@ -711,7 +716,7 @@ fn article(word: &str) -> &'static str {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::hardware::{Hardware, Ram};
 
@@ -742,7 +747,8 @@ mod tests {
         assert_eq!(builds, ["linux-vulkan", "macos-metal", "windows-cuda12", "windows-vulkan"]);
         let metal = all.iter().find(|m| m.build == "macos-metal").unwrap();
         assert_eq!((metal.os.as_str(), metal.gpu.as_str(), metal.server.as_str(), metal.min_macos.as_deref()), ("macos", "metal", "sd-server", Some("26.0")));
-        assert!(all.iter().all(|m| m.runtime == "sd-cpp@master-1086-465adf3"));
+        assert!(all.iter().all(|m| m.runtime == "sd-cpp@master-1307-0a45f1e"));
+        assert_eq!(all[0].min_glibc.as_deref(), Some("2.38"));
         let cuda = all.iter().find(|m| m.build == "windows-cuda12").unwrap();
         assert_eq!(cuda.files.len(), 2);
         assert_eq!(cuda.min_driver.as_deref(), Some("572.61"));
@@ -754,8 +760,8 @@ mod tests {
         h.glibc = Some("2.35".into());
         let c = pick(&h, &repo_runtimes(), None, None);
         assert_eq!(c.status, Status::GlibcTooOld);
-        assert_eq!(c.message.as_deref(), Some("This Linux runtime needs glibc 2.43 or newer (Ubuntu 26.04, current Fedora or Arch); you have 2.35."));
-        h.glibc = Some("2.43".into());
+        assert_eq!(c.message.as_deref(), Some("This Linux runtime needs glibc 2.38 or newer (Ubuntu 24.04, Debian 13, Fedora 39 or later); you have 2.35."));
+        h.glibc = Some("2.38".into());
         assert_eq!(pick(&h, &repo_runtimes(), None, None).status, Status::Ok);
         h.glibc = Some("2.9".into());
         assert_eq!(pick(&h, &repo_runtimes(), None, None).status, Status::GlibcTooOld);
@@ -834,22 +840,53 @@ mod tests {
         assert!(pin_args(&metal, &mac()).is_empty());
     }
 
+    /// A one-file runtime and its zip, made in `dir`.
+    fn zipped(dir: &Path, build: &str) -> (PathBuf, RuntimeManifest) {
+        use std::io::Write;
+        let zpath = dir.join(format!("{build}.zip"));
+        let mut w = zip::ZipWriter::new(std::fs::File::create(&zpath).unwrap());
+        w.start_file("sd-server.exe", zip::write::SimpleFileOptions::default()).unwrap();
+        w.write_all(build.as_bytes()).unwrap();
+        w.finish().unwrap();
+        let size = std::fs::metadata(&zpath).unwrap().len();
+        let sha = sha256_file(&zpath, |_| {}).unwrap();
+        let m = RuntimeManifest { schema: 1, id: format!("rt-{build}"), runtime: "sd-cpp@x".into(), build: build.into(), os: "windows".into(), gpu: "vulkan".into(), experimental: true, server: "sd-server.exe".into(), cli: "sd-cli.exe".into(), min_driver: None, min_driver_source: None, min_glibc: None, min_macos: None, files: vec![RuntimeFile { name: format!("{build}-real-name.zip"), url: "https://unused".into(), size, sha256: sha, unpacked_size: 10 }] };
+        (zpath, m)
+    }
+
+    pub(crate) struct AfterUpdate {
+        pub runtimes: Runtimes,
+        pub data: PathBuf,
+        /// Bytes of the new runtime's download.
+        pub size: u64,
+    }
+
+    /// The registry pins `rt-new`; `rt-old` (used last) and `rt-older` are on disk and in no manifest. The
+    /// new one downloads from a server on this machine.
+    pub(crate) fn after_an_update() -> AfterUpdate {
+        let data = std::env::temp_dir().join(format!("rt-update-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&data).unwrap();
+        for (id, last_used_ms) in [("rt-older", 1), ("rt-old", 2)] {
+            let dir = data.join("runtimes").join(id);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(MARKER), serde_json::to_vec(&Marker { id: id.into(), sha256: vec![], installed_ms: 1, last_used_ms }).unwrap()).unwrap();
+        }
+        let (zip, mut new) = zipped(&data, "new");
+        let body = std::fs::read(zip).unwrap();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        new.files[0].url = format!("http://{}/new.zip", listener.local_addr().unwrap());
+        let app = axum::Router::new().route("/new.zip", axum::routing::get(move || async move { body }));
+        tokio::spawn(async move { axum::serve(tokio::net::TcpListener::from_std(listener).unwrap(), app).await });
+        let size = new.files[0].size;
+        AfterUpdate { runtimes: Runtimes::new(&data, vec![new], &hw("windows", vec![laptop()[0].clone()]), None, Some("new"), None), data, size }
+    }
+
     #[tokio::test]
     async fn install_from_imported_zip_then_prune_keeps_two() {
-        use std::io::Write;
         let tmp = std::env::temp_dir().join(format!("rt-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&tmp).unwrap();
-        let mk = |build: &str| {
-            let zpath = tmp.join(format!("{build}.zip"));
-            let mut w = zip::ZipWriter::new(std::fs::File::create(&zpath).unwrap());
-            w.start_file("sd-server.exe", zip::write::SimpleFileOptions::default()).unwrap();
-            w.write_all(build.as_bytes()).unwrap();
-            w.finish().unwrap();
-            let size = std::fs::metadata(&zpath).unwrap().len();
-            let sha = sha256_file(&zpath, |_| {}).unwrap();
-            let m = RuntimeManifest { schema: 1, id: format!("rt-{build}"), runtime: "sd-cpp@x".into(), build: build.into(), os: "windows".into(), gpu: "vulkan".into(), experimental: true, server: "sd-server.exe".into(), cli: "sd-cli.exe".into(), min_driver: None, min_driver_source: None, min_glibc: None, min_macos: None, files: vec![RuntimeFile { name: format!("{build}-real-name.zip"), url: "https://unused".into(), size, sha256: sha, unpacked_size: 10 }] };
-            (zpath, m)
-        };
+        let mk = |build: &str| zipped(&tmp, build);
         let (za, a) = mk("windows-vulkan");
         let (zb, b) = mk("windows-b");
         let (zc, c) = mk("windows-c");

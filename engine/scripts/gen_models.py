@@ -25,8 +25,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-SDCPP_COMMIT = "465adf389f252e401257f44efb0ea49da8e4e80b"  # release master-1086-465adf3
-BACKEND = "sd-cpp@master-1086-465adf3"
+SDCPP_COMMIT = "0a45f1ec4c4dde81ac8fe1b231bed42756498649"  # release master-1307-0a45f1e
+BACKEND = "sd-cpp@master-1307-0a45f1e"
 HF = "https://huggingface.co"
 UA = {"User-Agent": "dawnroom-model-generator"}
 SERVER_FLAGS = ["--flash-attn", "on", "--vae-tiling"]

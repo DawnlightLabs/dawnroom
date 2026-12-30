@@ -477,7 +477,7 @@ async fn job_events(State(s): S, Path(id): Path<String>) -> Response {
                 Ok(ev) if ev.job_id == id => {
                     let name = match &ev.kind {
                         EventKind::Started => "started",
-                        EventKind::Progress { .. } => "progress",
+                        EventKind::Progress(_) => "progress",
                         EventKind::Preview { .. } => "preview",
                         EventKind::Finished { .. } => "finished",
                     };

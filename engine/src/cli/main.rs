@@ -733,6 +733,10 @@ impl Client {
                             let (n, t) = (v["step"].as_u64().unwrap_or(0), v["total"].as_u64().unwrap_or(1).max(1));
                             format!("  {} Developing {n}/{t}", self.st.bar(n as f64 / t as f64, 24))
                         }
+                        "installing_runtime" => {
+                            let (b, t) = (v["bytes"].as_u64().unwrap_or(0), v["total_bytes"].as_u64().unwrap_or(0).max(1));
+                            format!("  {} {}", self.st.bar(b as f64 / t as f64, 16), self.st.muted(&runtime_words(&v)))
+                        }
                         other => format!("  {}", self.st.muted(&stage_words(other, m["name"].as_str().unwrap_or("")))),
                     };
                     self.st.line(&text);
@@ -797,13 +801,20 @@ fn wait_words(w: &Value) -> String {
     format!("{what}, trying again in {secs} s")
 }
 
+/// "Installing the image runtime, 120 MB of 1.0 GB" from a job's `installing_runtime` progress.
+pub(crate) fn runtime_words(v: &Value) -> String {
+    match (v["bytes"].as_u64(), v["total_bytes"].as_u64()) {
+        (Some(b), Some(t)) => format!("Installing the image runtime, {} of {}", engine::disk::human(b), engine::disk::human(t)),
+        _ => "Installing the image runtime…".into(),
+    }
+}
+
 fn stage_words(stage: &str, model: &str) -> String {
     match stage {
-        "installing_runtime" => "Installing the image runtime…".into(),
         "starting" => "Warming up…".into(),
         "switching_model" => format!("Switching model to {model}…"),
         "conditioning" => "Reading the prompt…".into(),
-        "preparing" | "vae_encode" => "Reading the input image…".into(),
+        "vae_encode" => "Reading the input image…".into(),
         "vae_decode" => "Finishing…".into(),
         "encoding" => "Saving…".into(),
         other => format!("{other}…"),
