@@ -3696,6 +3696,7 @@ checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 name = "studio"
 version = "0.1.1"
 dependencies = [
+ "semver",
  "serde",
  "serde_json",
  "tauri",
@@ -3704,6 +3705,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
+ "tempfile",
  "winreg",
 ]
 
