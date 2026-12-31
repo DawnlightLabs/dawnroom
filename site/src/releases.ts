@@ -22,6 +22,28 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.1.2',
+    date: '2026-12-31',
+    summary: 'A newer image engine, two new models, and Linux on more systems.',
+    notes: [
+      'A newer image engine (stable-diffusion.cpp master-1307). Dawnroom downloads it once, before your next image: about 1 GB on NVIDIA cards, under 50 MB everywhere else.',
+      'Two new models: Ideogram 4.6 dev (generate and edit) and Nucleus-Image (generate).',
+      'Linux runs on more systems: it now needs glibc 2.35 (Ubuntu 22.04, Debian 12, Fedora 36 or later) instead of 2.43, and the .deb installs the libraries the engine needs.',
+      'Studio shows how far the image engine’s download is.',
+      'Updates: a missed check is tried again, and old update installers are deleted.',
+      'Models that are free to use under a revenue cap now say “restricted” instead of “non-commercial”.',
+    ],
+    files: [
+      { platform: 'macos', label: 'App (.dmg)', url: 'https://github.com/DawnlightLabs/dawnroom/releases/download/v0.1.2/Dawnroom_0.1.2_aarch64.dmg', bytes: 11537369, sha256: 'b20e6257809f9249c7f0967aa728a4733aae8c023b7c039b6e3261f97096b7be' },
+      { platform: 'macos', label: 'CLI and engine (tar.gz)', url: 'https://github.com/DawnlightLabs/dawnroom/releases/download/v0.1.2/dawnroom-0.1.2-macos-arm64.tar.gz', bytes: 6012582, sha256: '89c29af7499b04862c3fbc8043fbdbcc428a18e9d3363ce5790f0ac0993e02c1' },
+      { platform: 'windows', label: 'Installer (x64)', url: 'https://github.com/DawnlightLabs/dawnroom/releases/download/v0.1.2/Dawnroom_0.1.2_x64-setup.exe', bytes: 7766532, sha256: 'c9463c1639239763a78d87b7ab60fd248d673ad4377da5ff253db035672fb2f8' },
+      { platform: 'windows', label: 'CLI and engine (zip)', url: 'https://github.com/DawnlightLabs/dawnroom/releases/download/v0.1.2/dawnroom-0.1.2-windows-x64.zip', bytes: 5711977, sha256: 'd50d3c2385f17f271029587bade27c0e4a3ee372903d6b855c78424a4cde082d' },
+      { platform: 'linux', label: 'AppImage (Studio + engine)', url: 'https://github.com/DawnlightLabs/dawnroom/releases/download/v0.1.2/Dawnroom_0.1.2_amd64.AppImage', bytes: 92932600, sha256: '0787bceb418b8976923e1720de752758e74673af080f42843638481f77677d4a' },
+      { platform: 'linux', label: '.deb (Studio + engine)', url: 'https://github.com/DawnlightLabs/dawnroom/releases/download/v0.1.2/Dawnroom_0.1.2_amd64.deb', bytes: 13562396, sha256: 'b2a842cbfae18aac256c4c11666c68b28143a287fe34eec8e62bc2479c283c1a' },
+      { platform: 'linux', label: 'CLI and engine (tar.gz)', url: 'https://github.com/DawnlightLabs/dawnroom/releases/download/v0.1.2/dawnroom-0.1.2-linux-x64.tar.gz', bytes: 6625875, sha256: '4b82751aeaeb5b427dd35df0e75616b0c94bdfe725f3e07c3581a63e554f91ae' },
+    ],
+  },
+  {
     version: '0.1.1',
     date: '2026-12-30',
     summary: 'Dawnroom on the Mac: Apple silicon, through Metal.',
