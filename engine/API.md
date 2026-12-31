@@ -52,7 +52,7 @@ Every engine endpoint (except the OpenAI one) fails with the same shape:
 | `no_gpu` | 503 | no usable GPU found (see `GET /api/hardware`) |
 | `driver_too_old`, `no_driver` | 503 | the NVIDIA driver is older than the CUDA runtime needs, or isn't answering; `error` ends with the driver page link |
 | `unsupported_os`, `no_runtime` | 503 | there's no runtime for this OS (Windows, Linux x86_64 and macOS on Apple silicon have one) |
-| `glibc_too_old`, `macos_too_old` | 503 | the system is older than the runtime build needs (glibc 2.38 on Linux, macOS 26 on a Mac); nothing is downloaded |
+| `glibc_too_old`, `macos_too_old` | 503 | the system is older than the runtime build needs (glibc 2.35 on Linux, macOS 26 on a Mac); nothing is downloaded |
 | `not_enough_space` | 507 | a download (model and/or runtime) won't fit; `error` gives both numbers |
 | `checksum_mismatch`, `download_failed`, `download_refused`, `network_intercepted`, `disk_full`, `disk_error`, `runtime_broken` | 500 | a runtime install failed (same codes as pulls, see Downloads) |
 | anything else | 500 | e.g. `db_error`, `file_missing` (410) |
@@ -563,7 +563,7 @@ gate can be a preset (the engine refuses to start otherwise).
 ### `GET /api/info`
 
 ```json
-{ "name": "Dawnroom", "version": "0.1.1", "port": 8420,
+{ "name": "Dawnroom", "version": "0.1.2", "port": 8420,
   "exe": "C:\…\dawnroom.exe",
   "data_dir": "…", "models_dir": "…", "outputs_dir": "…", "logs_dir": "…",
   "models_bytes": 21103664506, "outputs_bytes": 39412213 }
@@ -574,7 +574,7 @@ poll it). `exe` is the running executable: the path an agent's MCP config should
 
 ### `GET /api/health`
 
-`{ "name": "Dawnroom", "version": "0.1.1", "backend": "ready", "model": "z-image-turbo", "busy": false, "gpu": { …live nvidia-smi… }, "runtime": "windows-cuda12", "runtime_ready": true }`
+`{ "name": "Dawnroom", "version": "0.1.2", "backend": "ready", "model": "z-image-turbo", "busy": false, "gpu": { …live nvidia-smi… }, "runtime": "windows-cuda12", "runtime_ready": true }`
 
 `backend`: `stopped` | `loading` | `ready` | `busy`. `model` is the loaded model or `null`. `gpu` is live
 nvidia-smi (`null` without an NVIDIA driver). `runtime` is the build this machine uses; `runtime_ready` says

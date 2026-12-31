@@ -242,7 +242,7 @@ pub fn pick(hw: &Hardware, builds: &[RuntimeManifest], force_gpu: Option<&str>, 
         && version_lt(have, min)
     {
         choice.status = Status::GlibcTooOld;
-        choice.message = Some(format!("This Linux runtime needs glibc {min} or newer (Ubuntu 24.04, Debian 13, Fedora 39 or later); you have {have}."));
+        choice.message = Some(format!("This Linux runtime needs glibc {min} or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later); you have {have}."));
         return choice;
     }
     // The macOS build is linked for a recent macOS; on an older one it can't start either.
@@ -748,7 +748,7 @@ pub(crate) mod tests {
         let metal = all.iter().find(|m| m.build == "macos-metal").unwrap();
         assert_eq!((metal.os.as_str(), metal.gpu.as_str(), metal.server.as_str(), metal.min_macos.as_deref()), ("macos", "metal", "sd-server", Some("26.0")));
         assert!(all.iter().all(|m| m.runtime == "sd-cpp@master-1307-0a45f1e"));
-        assert_eq!(all[0].min_glibc.as_deref(), Some("2.38"));
+        assert_eq!(all[0].min_glibc.as_deref(), Some("2.35"));
         let cuda = all.iter().find(|m| m.build == "windows-cuda12").unwrap();
         assert_eq!(cuda.files.len(), 2);
         assert_eq!(cuda.min_driver.as_deref(), Some("572.61"));
@@ -757,11 +757,11 @@ pub(crate) mod tests {
     #[test]
     fn an_old_glibc_refuses_the_linux_runtime_in_plain_words() {
         let mut h = hw("linux", vec![laptop()[1].clone()]);
-        h.glibc = Some("2.35".into());
+        h.glibc = Some("2.31".into());
         let c = pick(&h, &repo_runtimes(), None, None);
         assert_eq!(c.status, Status::GlibcTooOld);
-        assert_eq!(c.message.as_deref(), Some("This Linux runtime needs glibc 2.38 or newer (Ubuntu 24.04, Debian 13, Fedora 39 or later); you have 2.35."));
-        h.glibc = Some("2.38".into());
+        assert_eq!(c.message.as_deref(), Some("This Linux runtime needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or later); you have 2.31."));
+        h.glibc = Some("2.35".into());
         assert_eq!(pick(&h, &repo_runtimes(), None, None).status, Status::Ok);
         h.glibc = Some("2.9".into());
         assert_eq!(pick(&h, &repo_runtimes(), None, None).status, Status::GlibcTooOld);

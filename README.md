@@ -28,7 +28,7 @@ ChatGPT and Gemini made image generation effortless. Running open models on your
 - **MCP server**: agents like Claude Code and Codex can generate and edit images for you.
 - **OpenAI-compatible API** on `localhost`, so existing scripts and tools work as they are.
 
-> **Status:** v0.1.1 is out (2026-12-30). Windows is supported; macOS on Apple silicon (macOS 26 or newer) and Linux (glibc 2.43 or newer) are experimental. Download it from the [latest release](https://github.com/DawnlightLabs/dawnroom/releases/latest) or use the install commands below. You can also build from source (see [Build from source](#build-from-source)).
+> **Status:** v0.1.2 is out (2026-12-31). Windows is supported; macOS on Apple silicon (macOS 26 or newer) and Linux (glibc 2.35 or newer) are experimental. Download it from the [latest release](https://github.com/DawnlightLabs/dawnroom/releases/latest) or use the install commands below. You can also build from source (see [Build from source](#build-from-source)).
 
 ## Install
 
@@ -297,6 +297,7 @@ OpenAI-compatible API ──┘        Auto · fit · model registry · storage
 
 - **v0.1** (released): local generate and edit, Studio, CLI, MCP, installers for Windows and Linux.
 - **v0.1.1**: macOS on Apple silicon through Metal (experimental): the Mac app, the CLI, MCP and the install script.
+- **v0.1.2**: a newer stable-diffusion.cpp, Ideogram 4.6 dev and Nucleus-Image, and our own Linux runtime for Ubuntu 22.04 and Debian 12.
 - **v0.2 Director**: an agent that plans prompts, makes variations, reviews them and refines, with your own API keys or a local model. Plus open, shareable Recipes for multi-step workflows.
 - **v0.3 Video**: local video generation on small GPUs, and cloud video with your own keys.
 - **Running tracks**: more of the Mac (a notarized app, measured times), more GPUs, more models, community measurements with `dawnroom bench`.
